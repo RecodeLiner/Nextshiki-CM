@@ -1,31 +1,49 @@
 { pkgs ? import <nixpkgs> {}, withAndroidSdk ? false }:
 
 let
-  jdk = pkgs.jdk17;
-  androidApi = "35";
-  buildTools = "34.0.0";
+  inherit (pkgs) lib;
+  versions = (builtins.fromTOML (builtins.readFile ./gradle/libs.versions.toml)).versions;
+  jdk = pkgs."jdk${versions.java}";
+  androidApi = versions.android-compile-sdk;
+  buildTools = versions.android-build-tools;
   androidSdk = (pkgs.androidenv.composeAndroidPackages {
     platformVersions = [ androidApi ];
     buildToolsVersions = [ buildTools ];
   }).androidsdk;
+  desktopLibraryPath = lib.makeLibraryPath (with pkgs; [
+    fontconfig
+    freetype
+    libGL
+    libx11
+    libxext
+    libxi
+    libxrender
+    libxtst
+  ]);
 in
 pkgs.mkShell {
-  packages = [ jdk ] ++ pkgs.lib.optional withAndroidSdk androidSdk;
+  packages = [ jdk ] ++ lib.optional withAndroidSdk androidSdk;
   JAVA_HOME = jdk.home;
 
-  # Gradle's version is pinned by gradle/wrapper/gradle-wrapper.properties.
+  # The Wrapper supplies the pinned Gradle distribution.
   shellHook = (if withAndroidSdk then ''
     export ANDROID_HOME="${androidSdk}/libexec/android-sdk"
   '' else ''
     export ANDROID_HOME="''${ANDROID_HOME:-''${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
   '') + ''
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
     if [ -d "$ANDROID_HOME/platform-tools" ]; then
       export PATH="$ANDROID_HOME/platform-tools:$PATH"
     fi
+
     if [ ! -f "$ANDROID_HOME/platforms/android-${androidApi}/android.jar" ] ||
        [ ! -d "$ANDROID_HOME/build-tools/${buildTools}" ]; then
-      printf '%s\n' "Nextshiki needs Android SDK Platform ${androidApi} and Build-Tools ${buildTools} in $ANDROID_HOME." >&2
+      printf '%s\n' "Nextshiki needs Android SDK Platform ${androidApi} and Build Tools ${buildTools} in $ANDROID_HOME." >&2
     fi
+  '' + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+    export LD_LIBRARY_PATH="${desktopLibraryPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  '' + lib.optionalString (withAndroidSdk && pkgs.stdenv.hostPlatform.isLinux) ''
+    export GRADLE_OPTS="''${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/${buildTools}/aapt2"
   '';
 }

@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 import org.gradle.kotlin.dsl.multiplatformResources
 import java.io.FileInputStream
 import java.util.Properties
@@ -5,20 +7,25 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.buildConfig)
     alias(libs.plugins.multiplatform)
+    alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.moko)
-    alias(libs.plugins.android.library)
 }
 
 kotlin {
-    androidTarget()
     jvm()
-    iosX64()
-    iosArm64()
-    iosSimulatorArm64()
+    android {
+        namespace = "com.rcl.nextshiki.resources"
+        compileSdk = libs.versions.android.compile.sdk.get().toInt()
+        minSdk = libs.versions.android.min.sdk.get().toInt()
+        compilerOptions.configure {
+            jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.get()))
+        }
+        androidResources.enable = true
+    }
 
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.moko.base)
+            api(libs.moko.base)
         }
     }
 }
@@ -41,8 +48,12 @@ fun getConfigProperties(): Properties {
     return properties
 }
 
-fun getProperty(propertyName: String, properties: Properties): String? {
-    return properties.getProperty(propertyName) ?: System.getenv(propertyName)
+fun getProperty(propertyName: String, properties: Properties): String {
+    return properties.getProperty(propertyName) ?: System.getenv(propertyName) ?: when (propertyName) {
+        "appName" -> "Nextshiki"
+        "domain" -> "https://shikimori.io"
+        else -> ""
+    }
 }
 
 val buildProperties = getConfigProperties()
@@ -61,6 +72,7 @@ val userAgentDesk = getProperty("userAgentDesk", buildProperties)
 val appName = getProperty("appName", buildProperties)
 
 buildConfig {
+    packageName("Nextshiki.resources")
     useKotlinOutput { internalVisibility = false }
     buildConfigField("String", "REDIRECT_URI", redirectURI)
     buildConfigField("String", "CLIENT_ID", clientId)
@@ -74,17 +86,4 @@ buildConfig {
     buildConfigField("String", "SCOPE_DESK", scopeDesk)
     buildConfigField("String", "USER_AGENT_DESK", userAgentDesk)
     buildConfigField("String", "APP_NAME", appName)
-}
-
-android {
-    namespace = "com.rcl.nextshiki"
-    compileSdk = 35
-
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.toVersion(libs.versions.java.get())
-        targetCompatibility = JavaVersion.toVersion(libs.versions.java.get())
-    }
 }
