@@ -29,7 +29,7 @@ multiplatformResources {
 }
 
 fun getConfigProperties(): Properties {
-    val propertiesFile = File("../nextshikiAuth.properties")
+    val propertiesFile = rootProject.file("nextshikiAuth.properties")
     val properties = Properties()
 
     if (propertiesFile.exists()) {
