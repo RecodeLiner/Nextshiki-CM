@@ -1,43 +1,23 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kmp.library)
 }
 
 kotlin {
-    applyDefaultHierarchyTemplate()
     jvm()
-    iosX64()
-    iosArm64()
-    iosSimulatorArm64()
-    androidTarget()
+    android {
+        namespace = "com.rcl.nextshiki.utils"
+        compileSdk = libs.versions.android.compile.sdk.get().toInt()
+        minSdk = libs.versions.android.min.sdk.get().toInt()
+        compilerOptions.configure {
+            jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.get()))
+        }
+    }
     sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation(project(":models"))
-            }
+        commonMain.dependencies {
+            implementation(project(":models"))
         }
-        val mobileMain by creating {
-            dependsOn(commonMain)
-        }
-
-        androidMain {
-            dependsOn(mobileMain)
-        }
-        iosMain {
-            dependsOn(mobileMain)
-        }
-    }
-}
-
-android {
-    namespace = "com.rcl.nextshiki"
-    compileSdk = 35
-
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.toVersion(libs.versions.java.get())
-        targetCompatibility = JavaVersion.toVersion(libs.versions.java.get())
     }
 }

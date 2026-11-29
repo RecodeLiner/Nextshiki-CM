@@ -9,15 +9,37 @@ Client based on official API [Shikimori](https://shikimori.io/api/doc/1.0).
 ![Static Badge](https://img.shields.io/badge/RecodeLiner-Nextshiki_CM-blue)
 ![Github top language](https://img.shields.io/github/languages/top/RecodeLiner/Nextshiki-CM)
 
-## Before running
+## Development setup
 
-- Use JDK 17 as `JAVA_HOME` and as the Gradle JVM in your IDE.
-- Install Android SDK Platform 35 and Build-Tools 34.0.0. Add `sdk.dir=/path/to/Android/Sdk` to `local.properties` in the project root. The build configures Android modules for desktop tasks too.
-- Run the Gradle Wrapper from the project root. It downloads the pinned Gradle 8.10.2 distribution on first use.
+The Gradle Wrapper pins Gradle 9.6.1. Gradle, Desktop, and Android builds use
+JDK 25. Android uses SDK Platform 36 and Build Tools 36.1.0.
+
+From the project root, run:
+
+```sh
+nix-shell
+./gradlew --version
+./gradlew :sharedApp:run
+```
+
+The shell uses `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Android/Sdk`,
+in that order. If you accept the [Android SDK license](https://developer.android.com/studio/terms)
+and want Nix to supply the SDK, run:
+
+```sh
+NIXPKGS_ALLOW_UNFREE=1 NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1 \
+  nix-shell --arg withAndroidSdk true
+```
+
+Gradle can also use a local SDK from `sdk.dir` in `local.properties`. If that
+file points to a different SDK, align the path before using the SDK from Nix.
+
+Outside Nix, set `JAVA_HOME` and your IDE's Gradle JVM to JDK 25, and
+install the same Android SDK packages.
 
 ## Setup authorization
 
-To build application, you need to put in your `nextshikiAuth.properties` file auth data.  
+For OAuth sign-in, put your credentials in `nextshikiAuth.properties` in the project root.
 Register an OAuth application on [Shikimori](https://shikimori.io/oauth/applications) to get its credentials.
 
 After this, you can set up your file like this:
@@ -49,27 +71,18 @@ To run the application on android device/emulator:
 
 - open project in Android Studio and run imported android run configuration
 
-To build the application bundle:
+To build a debug APK:
 
-- run `./gradlew :sharedApp:assembleDebug`
-- find `.apk` file in `sharedApp/build/outputs/apk/debug/`
+- run `./gradlew :androidApp:assembleDebug`
+- find `.apk` file in `androidApp/build/outputs/apk/debug/`
 
 ### Desktop
 
-Run the desktop application: `./gradlew :sharedApp:run`
+Run the desktop application with `./gradlew :sharedApp:run`.
 
 For build release for your current OS run: `./gradlew packageReleaseDistributionForCurrentOS`
 or for build a jar you can run: `./gradlew packageReleaseUberJarForCurrentOS`  
 Then just find it in `sharedApp\build\libs`
-
-### iOS
-
-To run the application on iPhone device/simulator:
-
-- Open `iosApp/iosApp.xcworkspace` in Xcode and run standard configuration
-- Or
-  use [Kotlin Multiplatform Mobile plugin](https://plugins.jetbrains.com/plugin/14936-kotlin-multiplatform-mobile)
-  for Android Studio
 
 ### For auto build using GitHub actions:
 

@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - master
+      - rewrite
 
 jobs:
   build:
@@ -29,41 +30,41 @@ jobs:
       - uses: actions/setup-java@v4.0.0
         with:
           distribution: 'zulu'
-          java-version: '17'
+          java-version: '25'
       - name: Change wrapper permissions
         run: chmod +x ./gradlew
-      - name: Setup resources
-        run: ./gradlew generateMR
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
       - name: Build linux apps
         run: |
-          ./gradlew packageReleaseAppImage
+          ./gradlew :sharedApp:packageReleaseDeb
       - name: Upload linux builds
         uses: actions/upload-artifact@v4.3.0
         with:
           name: Nextshiki.desktop
-          path: sharedApp/build/compose/binaries/main-release/app
+          path: sharedApp/build/compose/binaries/main-release/deb/*.deb
       - name: Build android app
         run: |
-          ./gradlew assemble
+          ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease
       - name: Upload android builds
         uses: actions/upload-artifact@v4.3.0
         with:
           name: Nextshiki.apk
-          path: sharedApp/build/outputs/apk/release/*.apk
+          path: androidApp/build/outputs/apk/release/*.apk
   build-windows:
-    runs-on: windows-2019
+    runs-on: windows-latest
     steps:
       - name: Checkout the code
         uses: actions/checkout@v4.1.1
       - uses: actions/setup-java@v4.0.0
         with:
           distribution: 'zulu'
-          java-version: '17'
-      - name: Setup resources
-        run: ./gradlew generateMR
+          java-version: '25'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
       - name: Build Windows apps
         run: |
-          ./gradlew.bat packageReleaseMsi
+          ./gradlew.bat :sharedApp:packageReleaseMsi
       - name: Upload linux builds
         uses: actions/upload-artifact@v4.3.0
         with:

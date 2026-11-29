@@ -6,7 +6,6 @@ pluginManagement {
         google()
         gradlePluginPortal()
         mavenCentral()
-        maven("https://jitpack.io")
     }
 }
 
@@ -14,9 +13,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-        maven("https://packages.jetbrains.team/maven/p/kpm/public/")
-        maven("https://jitpack.io")
     }
 }
 
@@ -31,3 +27,4 @@ include(":di:language")
 include(":utils")
 include(":resources")
 include(":models")
+include(":androidApp")
