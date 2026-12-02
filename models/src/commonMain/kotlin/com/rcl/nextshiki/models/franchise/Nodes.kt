@@ -1,5 +1,6 @@
 package com.rcl.nextshiki.models.franchise
 
+import com.rcl.nextshiki.models.searchobject.SearchType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -13,4 +14,15 @@ data class Nodes(
     @SerialName("year") val year: Int? = null,
     @SerialName("kind") val kind: String? = null,
     @SerialName("weight") val weight: Int? = null,
-)
+) {
+    fun searchType(fallback: SearchType): SearchType {
+        val collection = url?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
+            ?.substringBeforeLast('/', "")?.substringAfterLast('/')
+        return when (collection) {
+            SearchType.Anime.apiPath -> SearchType.Anime
+            SearchType.Manga.apiPath -> SearchType.Manga
+            SearchType.Ranobe.apiPath -> SearchType.Ranobe
+            else -> fallback
+        }
+    }
+}

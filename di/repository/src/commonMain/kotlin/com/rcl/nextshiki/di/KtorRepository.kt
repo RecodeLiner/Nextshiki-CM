@@ -1,6 +1,7 @@
 package com.rcl.nextshiki.di
 
 import Nextshiki.resources.BuildConfig
+import com.rcl.nextshiki.di.ShikimoriPosters.Catalog
 import com.rcl.nextshiki.models.calendar.CalendarModel
 import com.rcl.nextshiki.models.currentuser.CurrUserModel
 import com.rcl.nextshiki.models.currentuser.TokenModel
@@ -35,14 +36,57 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.http.encodeURLQueryComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+
+data class SearchPage(val items: List<SearchListItem>, val hasMore: Boolean)
 
 class KtorRepository(private val httpClient: HttpClient) {
     private val baseUrl = BuildConfig.DOMAIN
+    private val graphQl = ShikimoriGraphQl(httpClient, baseUrl)
+    private val catalogue = ShikimoriCatalogue(graphQl)
+    private val posters = ShikimoriPosters(graphQl)
+
+    private suspend fun List<SearchListItem>.withPosters(catalog: Catalog): List<SearchListItem> {
+        val images = posters.forPage(catalog, mapNotNull { it.id })
+        if (images.isEmpty()) return this
+        return map { item ->
+            images[item.id]?.let { image -> item.copy(image = image) } ?: item
+        }
+    }
+
+    private fun Enum<*>.wireName(): String = name.lowercase()
+
+    private fun MangaKind.isNovel(): Boolean = this == MangaKind.Light_novel || this == MangaKind.Novel
+
+    private fun mediaArguments(
+        search: String, page: Int, limit: Int, order: Enum<*>, status: Enum<*>?,
+        season: String?, score: Int?, genre: String?, franchise: String?, censored: Boolean,
+        myList: AnimeMyListState?, ids: String?, excludeIds: String?,
+    ): Map<String, String?> = mapOf(
+        "search" to search.takeUnless { it.isBlank() }?.graphQlString(),
+        "page" to page.toString(),
+        "limit" to limit.toString(),
+        "order" to order.wireName(),
+        "status" to status?.wireName()?.graphQlString(),
+        "season" to season?.graphQlString(),
+        "score" to score?.toString(),
+        "genre" to genre?.graphQlString(),
+        "franchise" to franchise?.graphQlString(),
+        "censored" to censored.toString(),
+        "mylist" to myList?.wireName()?.graphQlString(),
+        "ids" to ids?.graphQlString(),
+        "excludeIds" to excludeIds?.graphQlString(),
+    )
+
     suspend fun getCurrentUser() = withContext(Dispatchers.IO) {
+        catalogue.currentUser()?.let { return@withContext it }
         val url = "$baseUrl/api/users/whoami"
         httpClient.get(url).body<CurrUserModel?>()
         //null if token is not setup
@@ -54,6 +98,7 @@ class KtorRepository(private val httpClient: HttpClient) {
     }
 
     suspend fun getGenres(locale: String = "en") = withContext(Dispatchers.IO) {
+        catalogue.genres(locale)?.let { return@withContext it }
         var url = "$baseUrl/api/genres"
         url += "?locale=${locale}"
         httpClient.get(url).body<List<ListGenresItem>>()
@@ -82,22 +127,34 @@ class KtorRepository(private val httpClient: HttpClient) {
         httpClient.post(url.toString()).body<TokenModel>()
     }
 
-    suspend fun searchPeople(
-        search: String = "",
+    suspend fun searchPeoplePage(
+        search: String,
+        page: Int,
+        limit: Int,
         peopleKind: PeopleKind? = null,
         locale: String = "en"
     ) =
         withContext(Dispatchers.IO) {
-            val url = StringBuilder()
-            url.apply {
-                append("$baseUrl/api/people/search")
-                append("?search=${search}")
-                if (peopleKind != null) {
-                    append("&peopleKind=${peopleKind.name.replaceFirstChar(Char::lowercase)}")
-                }
-                append("&locale=${locale}")
+            val filter = when (peopleKind) {
+                PeopleKind.Seyu -> "isSeyu"
+                PeopleKind.Mangaka -> "isMangaka"
+                PeopleKind.Producer -> "isProducer"
+                null -> null
             }
-            httpClient.get(url.toString()).body<List<SearchListItem>>()
+            val arguments = mapOf("search" to search.graphQlString()) +
+                if (filter == null) emptyMap() else mapOf(filter to "true")
+            cataloguePage("people", arguments, page, limit, locale) {
+                val url = StringBuilder()
+                url.apply {
+                    append("$baseUrl/api/people/search")
+                    append("?search=${search.encodeURLQueryComponent(encodeFull = true)}")
+                    if (peopleKind != null) {
+                        append("&peopleKind=${peopleKind.name.replaceFirstChar(Char::lowercase)}")
+                    }
+                    append("&locale=${locale}")
+                }
+                httpClient.get(url.toString()).body<List<SearchListItem>>().withPosters(Catalog.Person)
+            }
         }
 
     suspend fun searchRanobe(
@@ -118,13 +175,22 @@ class KtorRepository(private val httpClient: HttpClient) {
         excludeIds: String? = null,
         locale: String = "en"
     ) = withContext(Dispatchers.IO) {
+        if (kind?.isNovel() != false && order != MangaOrder.Volumes && order != MangaOrder.Chapters &&
+            page > 0 && limit in 1..50
+        ) {
+            catalogue.search("mangas", mediaArguments(search, page, limit, order, status, season, score,
+                genre, franchise, censored, myList, ids, excludeIds) + mapOf(
+                "kind" to (kind?.wireName() ?: ShikimoriCatalogue.NOVELS).graphQlString(),
+                "publisher" to publisher?.graphQlString(),
+            ), locale)?.let { return@withContext it }
+        }
         val url = StringBuilder()
         url.apply {
             append("$baseUrl/api/ranobe")
             append("?page=${page}")
             append("&limit=${limit}")
             append("&order=${order.name.replaceFirstChar(Char::lowercase)}")
-            append("&search=${search}")
+            append("&search=${search.encodeURLQueryComponent(encodeFull = true)}")
             if (kind != null) {
                 append("&kind=${kind.name.replaceFirstChar(Char::lowercase)}")
             }
@@ -158,7 +224,7 @@ class KtorRepository(private val httpClient: HttpClient) {
             }
             append("&locale=${locale}")
         }
-        httpClient.get(url.toString()).body<List<SearchListItem>>()
+        httpClient.get(url.toString()).body<List<SearchListItem>>().withPosters(Catalog.Manga)
     }
 
     suspend fun searchUser(
@@ -168,10 +234,11 @@ class KtorRepository(private val httpClient: HttpClient) {
         locale: String = "en"
     ) =
         withContext(Dispatchers.IO) {
+            catalogue.searchUsers(search, page, limit, locale)?.let { return@withContext it }
             val url = StringBuilder()
             url.apply {
                 append("$baseUrl/api/users")
-                append("?search=${search}")
+                append("?search=${search.encodeURLQueryComponent(encodeFull = true)}")
                 append("&limit=$limit")
                 append("&page=$page")
                 append("&locale=${locale}")
@@ -215,7 +282,24 @@ class KtorRepository(private val httpClient: HttpClient) {
 
     suspend fun getFranchise(id: String, searchType: SearchType) = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/${searchType.apiPath}/${id}/franchise"
-        httpClient.get(url).body<FranchiseModel>()
+        val franchise = httpClient.get(url).body<FranchiseModel>()
+        val currentId = franchise.currentId ?: id.toIntOrNull()
+        val relatedNodes = franchise.nodes.filterNot { it.id == currentId && it.searchType(searchType) == searchType }
+        val postersByCatalog = relatedNodes.groupBy { it.searchType(searchType).franchiseCatalog() }
+            .mapValues { (catalog, nodes) ->
+                if (catalog == null) emptyMap() else posters.forPage(catalog, nodes.mapNotNull { it.id })
+            }
+        franchise.copy(nodes = franchise.nodes.map { node ->
+            val catalog = node.searchType(searchType).franchiseCatalog()
+            val poster = postersByCatalog[catalog]?.get(node.id)?.original
+            if (poster == null) node else node.copy(imageUrl = poster)
+        })
+    }
+
+    private fun SearchType.franchiseCatalog(): Catalog? = when (this) {
+        SearchType.Anime -> Catalog.Anime
+        SearchType.Manga, SearchType.Ranobe -> Catalog.Manga
+        else -> null
     }
 
     suspend fun searchManga(
@@ -236,13 +320,22 @@ class KtorRepository(private val httpClient: HttpClient) {
         excludeIds: String? = null,
         locale: String = "en"
     ) = withContext(Dispatchers.IO) {
+        if (kind?.isNovel() != true && order != MangaOrder.Volumes && order != MangaOrder.Chapters &&
+            page > 0 && limit in 1..50
+        ) {
+            catalogue.search("mangas", mediaArguments(search, page, limit, order, status, season, score,
+                genre, franchise, censored, myList, ids, excludeIds) + mapOf(
+                "kind" to (kind?.wireName() ?: ShikimoriCatalogue.BOOKS).graphQlString(),
+                "publisher" to publisher?.graphQlString(),
+            ), locale)?.let { return@withContext it }
+        }
         val url = StringBuilder()
         url.apply {
             append("$baseUrl/api/mangas")
             append("?page=${page}")
             append("&limit=${limit}")
             append("&order=${order.name.replaceFirstChar(Char::lowercase)}")
-            append("&search=${search}")
+            append("&search=${search.encodeURLQueryComponent(encodeFull = true)}")
             if (kind != null) {
                 append("&kind=${kind.name.replaceFirstChar(Char::lowercase)}")
             }
@@ -276,7 +369,7 @@ class KtorRepository(private val httpClient: HttpClient) {
             }
             append("&locale=${locale}")
         }
-        httpClient.get(url.toString()).body<List<SearchListItem>>()
+        httpClient.get(url.toString()).body<List<SearchListItem>>().withPosters(Catalog.Manga)
     }
 
     suspend fun searchAnime(
@@ -299,13 +392,22 @@ class KtorRepository(private val httpClient: HttpClient) {
         excludeIds: String? = null,
         locale: String = "en"
     ) = withContext(Dispatchers.IO) {
+        if (page > 0 && limit in 1..50) {
+            catalogue.search("animes", mediaArguments(search, page, limit, order, status, season, score,
+                genre, franchise, censored, myList, ids, excludeIds) + mapOf(
+                "kind" to kind?.wireName()?.graphQlString(),
+                "duration" to duration?.wireName()?.graphQlString(),
+                "rating" to rating?.wireName()?.graphQlString(),
+                "studio" to studio?.graphQlString(),
+            ), locale)?.let { return@withContext it }
+        }
         val url = StringBuilder()
         url.apply {
             append("$baseUrl/api/animes")
             append("?page=${page}")
             append("&limit=${limit}")
             append("&order=${order.name.replaceFirstChar(Char::lowercase)}")
-            append("&search=${search}")
+            append("&search=${search.encodeURLQueryComponent(encodeFull = true)}")
             if (kind != null) {
                 append("&kind=${kind.name.replaceFirstChar(Char::lowercase)}")
             }
@@ -346,39 +448,116 @@ class KtorRepository(private val httpClient: HttpClient) {
             append("&locale=${locale}")
         }
 
-        httpClient.get(url.toString()).body<List<SearchListItem>>()
+        httpClient.get(url.toString()).body<List<SearchListItem>>().withPosters(Catalog.Anime)
     }
 
-    suspend fun searchCharacters(search: String = "", locale: String = "en") =
+    suspend fun searchCharactersPage(search: String, page: Int, limit: Int, locale: String) =
         withContext(Dispatchers.IO) {
-            val url = "${baseUrl}/api/characters/search?search=$search&locale=$locale"
-            httpClient.get(url).body<List<SearchListItem>>()
+            cataloguePage("characters", mapOf("search" to search.graphQlString()), page, limit, locale) {
+                val url = "$baseUrl/api/characters/search"
+                httpClient.get(url) {
+                    parameter("search", search)
+                    parameter("locale", locale)
+                }.body<List<SearchListItem>>().withPosters(Catalog.Character)
+            }
         }
 
-    suspend fun getAnimeById(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
-        val url = "$baseUrl/api/animes/$id?locale=$locale"
-        httpClient.get(url).body<AnimeObject>()
+    private suspend fun cataloguePage(
+        collection: String,
+        arguments: Map<String, String?>,
+        page: Int,
+        limit: Int,
+        locale: String,
+        firstPageFallback: suspend () -> List<SearchListItem>,
+    ): SearchPage {
+        val items = catalogue.search(
+            collection,
+            arguments + mapOf("page" to page.toString(), "limit" to limit.toString()),
+            locale,
+        )
+        if (items != null) return SearchPage(items, hasMore = items.size == limit)
+        // The REST search returns an unpaged result set and cannot continue a GraphQL search.
+        check(page == 1) { "Shikimori GraphQL $collection page $page failed" }
+        return SearchPage(firstPageFallback(), hasMore = false)
     }
 
-    suspend fun getRolesById(id: String, contentType: String) =
+    suspend fun getAnimeById(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
+        catalogue.anime(id, locale)?.let { return@withContext it }
+        val url = "$baseUrl/api/animes/$id?locale=$locale"
+        val title = httpClient.get(url).body<AnimeObject>()
+        posters.forDetail(Catalog.Anime, title.id)?.let { title.copy(image = it) } ?: title
+    }
+
+    suspend fun getRolesById(id: String, contentType: String, locale: String = "en") =
         withContext(Dispatchers.IO) {
-            val url = "$baseUrl/api/$contentType/$id/roles"
-            httpClient.get(url).body<List<RolesClass>>()
+            val catalog = when (contentType) {
+                SearchType.Anime.apiPath -> Catalog.Anime
+                SearchType.Manga.apiPath, SearchType.Ranobe.apiPath -> Catalog.Manga
+                else -> null
+            }
+            if (catalog != null) catalogue.roles(catalog, id, locale)?.let { return@withContext it }
+            val url = "$baseUrl/api/$contentType/$id/roles?locale=$locale"
+            val roles = httpClient.get(url).body<List<RolesClass>>()
+            val images = posters.forPage(Catalog.Character, roles.mapNotNull { it.character?.id })
+            roles.map { role ->
+                val character = role.character
+                val image = images[character?.id]
+                if (character == null || image == null) role else role.copy(character = character.copy(image = image))
+            }
         }
 
     suspend fun getMangaById(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
+        catalogue.manga(id, locale)?.let { return@withContext it }
         val url = "$baseUrl/api/mangas/$id?locale=$locale"
-        httpClient.get(url).body<MangaObject>()
+        val title = httpClient.get(url).body<MangaObject>()
+        posters.forDetail(Catalog.Manga, title.id)?.let { title.copy(image = it) } ?: title
     }
 
     suspend fun getRanobeById(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
+        catalogue.ranobe(id, locale)?.let { return@withContext it }
         val url = "$baseUrl/api/ranobe/$id?locale=$locale"
-        httpClient.get(url).body<RanobeObject>()
+        val title = httpClient.get(url).body<RanobeObject>()
+        posters.forDetail(Catalog.Manga, title.id)?.let { title.copy(image = it) } ?: title
     }
 
     suspend fun getPeopleById(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/people/$id?locale=$locale"
-        httpClient.get(url).body<PeopleObject>()
+        coroutineScope {
+            val graph = async { catalogue.person(id, locale) }
+            val person = httpClient.get(url).body<PeopleObject>()
+            val animeImages = async { posters.forPage(Catalog.Anime, person.works.mapNotNull { it.anime?.id }) }
+            val mangaImages = async { posters.forPage(Catalog.Manga, person.works.mapNotNull { it.manga?.id }) }
+            val current = graph.await()
+            val enriched = if (current == null) person else {
+                person.copy(
+                    name = current.name ?: person.name,
+                    russian = current.russian ?: person.russian,
+                    image = current.image?.takeIf { it.original != null } ?: person.image,
+                    japanese = current.japanese ?: person.japanese,
+                    website = current.website ?: person.website,
+                    birthOn = current.birthOn ?: person.birthOn,
+                    deceasedOn = current.deceasedOn ?: person.deceasedOn,
+                    topicId = current.topicId ?: person.topicId,
+                    producer = current.producer ?: person.producer,
+                    mangaka = current.mangaka ?: person.mangaka,
+                    seyu = current.seyu ?: person.seyu,
+                    updatedAt = current.updatedAt ?: person.updatedAt,
+                    birthday = current.birthOn ?: person.birthday,
+                )
+            }
+            val anime = animeImages.await()
+            val manga = mangaImages.await()
+            enriched.copy(works = enriched.works.map { work ->
+                work.copy(
+                    anime = work.anime?.let { entry ->
+                        anime[entry.id]?.let { entry.copy(image = it) } ?: entry
+                    },
+                    manga = work.manga?.let { entry ->
+                        manga[entry.id]?.let { entry.copy(image = it) } ?: entry
+                    },
+                )
+            })
+        }
     }
 
     suspend fun getUserById(id: String, isNickname: Boolean = true, locale: String = "en") =
@@ -396,7 +575,13 @@ class KtorRepository(private val httpClient: HttpClient) {
 
     suspend fun getCalendar(locale: String = "en") = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/calendar?locale=$locale"
-        httpClient.get(url).body<List<CalendarModel>>()
+        val entries = httpClient.get(url).body<List<CalendarModel>>()
+        val images = posters.forPage(Catalog.Anime, entries.mapNotNull { it.anime?.id })
+        entries.map { entry ->
+            val anime = entry.anime
+            val image = images[anime?.id]
+            if (anime == null || image == null) entry else entry.copy(anime = anime.copy(image = image))
+        }
     }
 
     suspend fun getHistory(
@@ -425,7 +610,23 @@ class KtorRepository(private val httpClient: HttpClient) {
 
     suspend fun getCharacter(id: String, locale: String = "en") = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/characters/${id}?locale=$locale"
-        httpClient.get(url).body<CharacterModel>()
+        coroutineScope {
+            val graph = async { catalogue.character(id, locale) }
+            val character = httpClient.get(url).body<CharacterModel>()
+            graph.await()?.let { current ->
+                character.copy(
+                    name = current.name ?: character.name,
+                    russian = current.russian ?: character.russian,
+                    image = current.image?.takeIf { it.original != null } ?: character.image,
+                    japanese = current.japanese ?: character.japanese,
+                    description = current.description ?: character.description,
+                    descriptionHtml = current.descriptionHtml ?: character.descriptionHtml,
+                    descriptionSource = current.descriptionSource ?: character.descriptionSource,
+                    topicId = current.topicId ?: character.topicId,
+                    updatedAt = current.updatedAt ?: character.updatedAt,
+                )
+            } ?: character
+        }
     }
 
     suspend fun friends(isAdd: Boolean, id: Int, locale: String = "en") =
