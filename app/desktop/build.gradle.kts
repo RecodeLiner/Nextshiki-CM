@@ -41,7 +41,10 @@ compose.desktop {
         buildTypes.release {
             proguard {
                 version.set("7.10.0")
-                configurationFiles.from("compose.desktop.pro")
+                configurationFiles.from(
+                    "compose.desktop.pro",
+                    rootProject.file("core/security/desktop.pro"),
+                )
             }
         }
     }
