@@ -59,8 +59,13 @@
     <string name="search_cancel">Cancel</string>
     <string name="search_clear">Clear</string>
     <string name="search_genres_query">Find a genre</string>
-    <string name="search_genres_hint">Select a genre to include it. Use − to exclude it.</string>
-    <string name="search_exclude_genre">Exclude %1$s</string>
+    <string name="search_genre_include">Include</string>
+    <string name="search_genre_exclude">Exclude</string>
+    <string name="search_genre_included">Included</string>
+    <string name="search_genre_excluded">Excluded</string>
+    <string name="search_genres_selected">Selected</string>
+    <string name="search_genres_available">Available</string>
+    <string name="search_genre_clear">Remove %1$s</string>
     <string name="home_load_error">Could not load this section</string>
     <string name="home_empty">Nothing to show yet</string>
     <string name="home_loading">Loading</string>

@@ -24,34 +24,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,6 +104,7 @@ import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.withLocalSharedTransition
 import com.rcl.nextshiki.domain.search.GenreFilter
+import com.rcl.nextshiki.domain.search.SearchGenre
 import com.rcl.nextshiki.domain.search.SearchHit
 import com.rcl.nextshiki.domain.search.SearchQuery
 import com.rcl.nextshiki.domain.search.SearchType
@@ -112,9 +113,14 @@ import com.rcl.nextshiki.search_apply
 import com.rcl.nextshiki.search_cancel
 import com.rcl.nextshiki.search_clear
 import com.rcl.nextshiki.search_example
-import com.rcl.nextshiki.search_exclude_genre
 import com.rcl.nextshiki.search_filter
-import com.rcl.nextshiki.search_genres_hint
+import com.rcl.nextshiki.search_genre_clear
+import com.rcl.nextshiki.search_genre_exclude
+import com.rcl.nextshiki.search_genre_excluded
+import com.rcl.nextshiki.search_genre_include
+import com.rcl.nextshiki.search_genre_included
+import com.rcl.nextshiki.search_genres_selected
+import com.rcl.nextshiki.search_genres_available
 import com.rcl.nextshiki.search_genres_query
 import com.rcl.nextshiki.search_load_error
 import com.rcl.nextshiki.search_no_results
@@ -521,6 +527,10 @@ private fun GenreDialog(
 ) {
     var draft by remember(type, selection) { mutableStateOf(selection) }
     var query by rememberSaveable(type) { mutableStateOf("") }
+    var mode by rememberSaveable(type) { mutableStateOf(GenreFilter.Include) }
+    val listState = rememberLazyListState()
+    val term = query.trim()
+    LaunchedEffect(term) { listState.scrollToItem(0) }
     Dialog(onDismissRequest = dismiss) {
         val focus = LocalFocusManager.current
         Surface(
@@ -551,17 +561,24 @@ private fun GenreDialog(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 )
-                Text(
-                    stringResource(SharedRes.strings.search_genres_hint),
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val includeLabel = stringResource(SharedRes.strings.search_genre_include)
+                val excludeLabel = stringResource(SharedRes.strings.search_genre_exclude)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
+                    SegmentedButton(
+                        selected = mode == GenreFilter.Include,
+                        onClick = { mode = GenreFilter.Include },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) { Text(includeLabel) }
+                    SegmentedButton(
+                        selected = mode == GenreFilter.Exclude,
+                        onClick = { mode = GenreFilter.Exclude },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) { Text(excludeLabel) }
+                }
                 when (genres) {
                     GenreCatalog.Idle, GenreCatalog.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     GenreCatalog.Failed -> SearchMessage(stringResource(SharedRes.strings.search_load_error), retry)
                     is GenreCatalog.Ready -> {
-                        val term = query.trim()
                         val choices = remember(genres, type, term) {
                             genres.items.filter { genre ->
                                 genre.appliesTo(type) && (term.isEmpty() ||
@@ -569,15 +586,43 @@ private fun GenreDialog(
                                     genre.russianName?.contains(term, ignoreCase = true) == true)
                             }
                         }
-                        if (choices.isEmpty()) SearchMessage(stringResource(SharedRes.strings.search_no_results))
-                        else LazyColumn(Modifier.heightIn(max = 440.dp).weight(1f, fill = false)) {
-                            items(choices, key = { it.id }) { genre ->
-                                val id = genre.id
-                                val name = genre.name ?: genre.russianName.orEmpty()
-                                GenreChoice(
-                                    getLangRes(language, russian = genre.russianName ?: name, english = name),
-                                    draft[id],
-                                ) { state -> draft = if (draft[id] == state) draft - id else draft + (id to state) }
+                        val (chosen, available) = remember(choices, draft) {
+                            choices.partition { it.id in draft }
+                        }
+                        if (choices.isEmpty()) {
+                            SearchMessage(stringResource(SharedRes.strings.search_no_results))
+                        } else {
+                            val selectedHeading = stringResource(SharedRes.strings.search_genres_selected)
+                            val availableHeading = stringResource(SharedRes.strings.search_genres_available)
+                            val actionLabel = if (mode == GenreFilter.Include) includeLabel else excludeLabel
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.heightIn(max = 440.dp).weight(1f, fill = false),
+                            ) {
+                                if (chosen.isNotEmpty()) item("selected-genres") { GenreHeading(selectedHeading) }
+                                val ordered = chosen + available
+                                items(ordered.size, key = { ordered[it].id }) { index ->
+                                    val genre = ordered[index]
+                                    val name = genre.localizedName(language)
+                                    val current = draft[genre.id]
+                                    val removeLabel = stringResource(SharedRes.strings.search_genre_clear, name)
+                                    if (chosen.isNotEmpty() && index == chosen.size) {
+                                        HorizontalDivider(Modifier.padding(top = 4.dp))
+                                        GenreHeading(availableHeading)
+                                    } else if (index > 0) {
+                                        HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                                    }
+                                    GenreChoice(
+                                        name = name,
+                                        state = current,
+                                        actionLabel = if (current == mode) removeLabel else actionLabel,
+                                        removeLabel = removeLabel,
+                                        onSelect = {
+                                            draft = if (current == mode) draft - genre.id else draft + (genre.id to mode)
+                                        },
+                                        onClear = { draft = draft - genre.id },
+                                    )
+                                }
                             }
                         }
                     }
@@ -599,30 +644,53 @@ private fun GenreDialog(
     }
 }
 
+private fun SearchGenre.localizedName(language: String): String {
+    val english = name ?: russianName.orEmpty()
+    return getLangRes(language, russian = russianName ?: english, english = english)
+}
+
 @Composable
-private fun GenreChoice(name: String, state: GenreFilter?, change: (GenreFilter) -> Unit) {
-    val included = state == GenreFilter.Include
-    val excluded = state == GenreFilter.Exclude
-    val excludeLabel = stringResource(SharedRes.strings.search_exclude_genre, name)
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun GenreHeading(title: String) {
+    Text(
+        title,
+        Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun GenreChoice(
+    name: String,
+    state: GenreFilter?,
+    actionLabel: String,
+    removeLabel: String,
+    onSelect: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f)
                 .heightIn(min = 48.dp)
-                .toggleable(value = included, role = Role.Checkbox, onValueChange = { change(GenreFilter.Include) }),
+                .clickable(onClickLabel = actionLabel, role = Role.Button, onClick = onSelect)
+                .padding(start = 12.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = included, onCheckedChange = null, modifier = Modifier.padding(horizontal = 8.dp))
             Text(name, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+            if (state != null) {
+                val included = state == GenreFilter.Include
+                Text(
+                    stringResource(if (included) SharedRes.strings.search_genre_included else SharedRes.strings.search_genre_excluded),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (included) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                )
+            }
         }
-        FilledTonalIconToggleButton(
-            checked = excluded,
-            onCheckedChange = { change(GenreFilter.Exclude) },
-            modifier = Modifier.semantics { contentDescription = excludeLabel },
-        ) {
-            Box(Modifier.width(16.dp).height(2.dp).background(LocalContentColor.current))
+        if (state != null) {
+            IconButton(onClick = onClear) {
+                Icon(vectorResource(Res.drawable.ic_close), removeLabel)
+            }
         }
     }
 }
