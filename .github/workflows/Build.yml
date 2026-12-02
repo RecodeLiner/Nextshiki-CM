@@ -1,72 +1,126 @@
 name: CI
 
-env:
-  clientId: ${{secrets.CLIENT_ID}}
-  redirectURI: ${{secrets.REDIRECT_URI}}
-  clientSecret: ${{secrets.CLIENT_SECRET}}
-  domain: ${{secrets.CLIENT_DOMAIN}}
-  userAgent: ${{secrets.USER_AGENT}}
-  scope: ${{secrets.SCOPE}}
-
-  clientIDDesk: ${{secrets.CLIENT_ID_DESK}}
-  clientSecretDesk: ${{secrets.CLIENT_SECRET_DESK}}
-  redirectURIDesk: ${{secrets.REDIRECT_URI_DESK}}
-  scopeDesk: ${{secrets.SCOPE_DESK}}
-  userAgentDesk: ${{secrets.USER_AGENT_DESK}}
-
 on:
   pull_request:
   push:
     branches:
       - master
       - rewrite
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  versions:
+    name: Read build versions
     runs-on: ubuntu-latest
+    outputs:
+      java: ${{ steps.catalog.outputs.java }}
+      android-packages: ${{ steps.catalog.outputs.android-packages }}
     steps:
-      - name: Checkout the code
-        uses: actions/checkout@v4.1.1
-      - uses: actions/setup-java@v4.0.0
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
         with:
-          distribution: 'zulu'
-          java-version: '25'
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
-      - name: Build linux apps
-        run: |
-          ./gradlew :app:desktop:packageReleaseDeb
-      - name: Upload linux builds
-        uses: actions/upload-artifact@v4.3.0
-        with:
-          name: Nextshiki.desktop
-          path: app/desktop/build/compose/binaries/main-release/deb/*.deb
-      - name: Build android app
-        run: |
-          ./gradlew :app:android:assembleDebug :app:android:assembleRelease
-      - name: Upload android builds
-        uses: actions/upload-artifact@v4.3.0
-        with:
-          name: Nextshiki.apk
-          path: app/android/build/outputs/apk/release/*.apk
-  build-windows:
-    runs-on: windows-latest
+          persist-credentials: false
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v6.4.1
+      - name: Read Gradle version catalog
+        id: catalog
+        run: ./gradlew --project-dir gradle/ci --no-configuration-cache githubBuildVersions
+
+  build:
+    name: ${{ matrix.name }}
+    needs: versions
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android
+            runner: ubuntu-latest
+            gradle: ./gradlew
+            tasks: :app:android:assembleDebug :app:android:assembleRelease
+            artifact: Nextshiki.apk
+            path: app/android/build/outputs/apk/release/*.apk
+          - name: Linux
+            runner: ubuntu-latest
+            gradle: ./gradlew
+            tasks: :app:graph:jvmTest :data:settings:jvmTest :presentation:jvmTest :app:desktop:packageReleaseDeb
+            artifact: Nextshiki.desktop
+            path: app/desktop/build/compose/binaries/main-release/deb/*.deb
+          - name: Flatpak
+            runner: ubuntu-latest
+            gradle: ./gradlew
+            tasks: :app:desktop:packageFlatpak
+            artifact: Nextshiki.flatpak
+            path: app/desktop/build/flatpak/Nextshiki.flatpak
+          - name: Windows
+            runner: windows-latest
+            gradle: .\gradlew.bat
+            tasks: :app:desktop:packageReleaseMsi
+            artifact: Nextshiki.msi
+            path: app/desktop/build/compose/binaries/main-release/msi/*.msi
+
     steps:
-      - name: Checkout the code
-        uses: actions/checkout@v4.1.1
-      - uses: actions/setup-java@v4.0.0
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
         with:
-          distribution: 'zulu'
-          java-version: '25'
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
-      - name: Build Windows apps
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: zulu
+          java-version: ${{ needs.versions.outputs.java }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: ${{ needs.versions.outputs.android-packages }}
+
+      - name: Install Flatpak
+        if: matrix.name == 'Flatpak'
         run: |
-          ./gradlew.bat :app:desktop:packageReleaseMsi
-      - name: Upload linux builds
-        uses: actions/upload-artifact@v4.3.0
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+
+      - name: Build ${{ matrix.name }}
+        env:
+          clientId: ${{ secrets.CLIENT_ID }}
+          redirectURI: ${{ secrets.REDIRECT_URI }}
+          clientSecret: ${{ secrets.CLIENT_SECRET }}
+          domain: ${{ secrets.CLIENT_DOMAIN || 'https://shikimori.io' }}
+          userAgent: ${{ secrets.USER_AGENT }}
+          scope: ${{ secrets.SCOPE }}
+          clientIDDesk: ${{ secrets.CLIENT_ID_DESK }}
+          clientSecretDesk: ${{ secrets.CLIENT_SECRET_DESK }}
+          redirectURIDesk: ${{ secrets.REDIRECT_URI_DESK }}
+          scopeDesk: ${{ secrets.SCOPE_DESK }}
+          userAgentDesk: ${{ secrets.USER_AGENT_DESK }}
+        run: ${{ matrix.gradle }} --no-build-cache --no-configuration-cache ${{ matrix.tasks }}
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7.0.2
         with:
-          name: Nextshiki.msi
-          path: app/desktop/build/compose/binaries/main-release/msi/*.msi
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+      - name: Upload debug APK
+        if: matrix.name == 'Android'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Nextshiki.debug.apk
+          path: app/android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

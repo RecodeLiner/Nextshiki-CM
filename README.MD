@@ -42,6 +42,18 @@ Android Studio, use **Tools → SDK Manager** or run its command-line tools:
 sdkmanager --sdk_root="$HOME/Android/Sdk" "platforms;android-37.1" "build-tools;37.0.0"
 ```
 
+## Git LFS in existing clones
+
+The current source tree stores assets directly in Git. If an older clone still
+runs the Git LFS pre-push hook, remove it for this clone with:
+
+```sh
+git lfs uninstall --local
+```
+
+If you need to push new LFS objects from an older branch, restore the hook with
+`git lfs install --local`.
+
 ## Setup authorization
 
 For OAuth sign-in, put your credentials in `nextshikiAuth.properties` in the project root.
@@ -88,6 +100,23 @@ Run the desktop application with `./gradlew :app:desktop:run`.
 For build release for your current OS run: `./gradlew packageReleaseDistributionForCurrentOS`
 or for build a jar you can run: `./gradlew packageReleaseUberJarForCurrentOS`  
 Then just find it in `app/desktop/build/libs`
+
+#### Flatpak
+
+On Linux with Flatpak installed, run:
+
+```sh
+./gradlew :app:desktop:packageFlatpak
+```
+
+The Gradle task builds the release image, installs the Freedesktop SDK and
+runtime from Flathub if needed, and creates the bundle. GitHub Actions uploads
+it as the `Nextshiki.flatpak` artifact. To install and run it locally:
+
+```sh
+flatpak install --user app/desktop/build/flatpak/Nextshiki.flatpak
+flatpak run com.rcl.nextshiki.desktopApp
+```
 
 ### For auto build using GitHub actions:
 
