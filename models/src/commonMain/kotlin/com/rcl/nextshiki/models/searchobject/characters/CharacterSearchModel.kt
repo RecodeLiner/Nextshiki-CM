@@ -1,7 +1,7 @@
 package com.rcl.nextshiki.models.searchobject.characters
 
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.universal.Image
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

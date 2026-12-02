@@ -1,21 +1,16 @@
 package com.rcl.nextshiki.components
 
-import Nextshiki.resources.BuildConfig.CLIENT_ID
-import Nextshiki.resources.BuildConfig.CLIENT_ID_DESK
-import Nextshiki.resources.BuildConfig.CLIENT_SECRET
-import Nextshiki.resources.BuildConfig.CLIENT_SECRET_DESK
-import Nextshiki.resources.BuildConfig.REDIRECT_URI
-import Nextshiki.resources.BuildConfig.REDIRECT_URI_DESK
 import com.arkivanov.decompose.ComponentContext
-import com.arkivanov.decompose.DecomposeSettings
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.active
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.pop
-import com.arkivanov.essenty.instancekeeper.InstanceKeeper
-import com.arkivanov.essenty.instancekeeper.getOrCreate
 import com.arkivanov.essenty.lifecycle.doOnStart
+import com.rcl.nextshiki.components.auth.SessionManager
+import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.MainScreenConfiguration.NewsPageConfiguration
+import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration
 import com.rcl.nextshiki.components.newscomponent.mainpage.MainNewsComponent
+import com.rcl.nextshiki.components.newscomponent.newspage.NewsArticleNavigationSerializer
 import com.rcl.nextshiki.components.newscomponent.newspage.NewsPageComponent
 import com.rcl.nextshiki.components.profilecomponent.historypage.ProfileHistoryComponent
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
@@ -23,34 +18,43 @@ import com.rcl.nextshiki.components.profilecomponent.settings.SettingsComponent
 import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.MainSearchComponent
 import com.rcl.nextshiki.components.searchcomponent.searchedelementscreen.SearchedElementComponent
 import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
-import com.rcl.nextshiki.di.language.LanguageModule
+import com.rcl.nextshiki.di.ShikimoriSession
+import com.rcl.nextshiki.di.clipboard.IClipboard
 import com.rcl.nextshiki.di.language.LanguageRepo
-import com.rcl.nextshiki.di.settings.ISettingsRepo
-import com.rcl.nextshiki.di.settings.SettingsModuleObject
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
-import com.rcl.nextshiki.models.topics.HotTopics
-import com.rcl.nextshiki.utils.Platform
-import com.rcl.nextshiki.utils.getCurrentPlatform
+import com.rcl.nextshiki.models.universal.Image
+import com.rcl.nextshiki.domain.news.NewsArticle
+import com.rcl.nextshiki.domain.news.NewsRepository
+import com.rcl.nextshiki.domain.search.SearchRepository
+import com.rcl.nextshiki.domain.search.SearchType
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-class RootComponent(context: ComponentContext) : ComponentContext by context, IWebUri {
-    init {
-        DecomposeSettings.settings = DecomposeSettings.settings.copy(duplicateConfigurationsEnabled = true)
+class RootComponent private constructor(
+    context: ComponentContext,
+    private val repository: KtorRepository,
+    private val searchRepository: SearchRepository,
+    private val newsRepository: NewsRepository,
+    private val session: ShikimoriSession,
+    val languageRepo: LanguageRepo,
+    private val sessionManager: SessionManager,
+    private val clipboard: IClipboard,
+) : ComponentContext by context, IWebUri {
+    class Factory(
+        private val repository: KtorRepository,
+        private val searchRepository: SearchRepository,
+        private val newsRepository: NewsRepository,
+        private val session: ShikimoriSession,
+        private val language: LanguageRepo,
+        private val sessionManager: SessionManager,
+        private val clipboard: IClipboard,
+    ) {
+        fun create(context: ComponentContext): RootComponent =
+            RootComponent(context, repository, searchRepository, newsRepository, session, language, sessionManager, clipboard)
     }
 
-    val vm = instanceKeeper.getOrCreate { RootViewModel() }
     private val navigator = StackNavigation<TopLevelConfiguration>()
 
     val childStack = childStack(
@@ -62,61 +66,11 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
     )
 
     init {
-        lifecycle.doOnStart {
-            vm.onCreate()
-        }
+        lifecycle.doOnStart { sessionManager.restoreIfNeeded() }
     }
 
-    class RootViewModel : InstanceKeeper.Instance {
-        private val sessionErrorHandler = CoroutineExceptionHandler { _, _ ->
-            Napier.w("Could not restore the Shikimori session")
-        }
-        private val viewModelScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + sessionErrorHandler)
-        private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
-        private val settings: ISettingsRepo = SettingsModuleObject.settingsImpl
-        val languageRepo: LanguageRepo = LanguageModule.langRepo
-
-        fun deepLinkHandler(link: String) {
-            Napier.i("Link is $link")
-        }
-
-        private fun restoreSession() {
-            viewModelScope.launch {
-                if (RepositoryModule.token != null) return@launch
-                val platform = getCurrentPlatform()
-                val code = settings.getValue("refCode")
-                    ?.takeUnless { it.isBlank() || it == "null" } ?: return@launch
-
-                val token = ktorRepository.getToken(
-                    code = code,
-                    clientSecret = when(platform) {
-                        Platform.Mobile -> CLIENT_SECRET
-                        Platform.Desktop -> CLIENT_SECRET_DESK
-                    },
-                    clientID = when(platform) {
-                        Platform.Mobile -> CLIENT_ID
-                        Platform.Desktop -> CLIENT_ID_DESK
-                    },
-                    redirectUri = when(platform) {
-                        Platform.Mobile -> REDIRECT_URI
-                        Platform.Desktop -> REDIRECT_URI_DESK
-                    },
-                )
-
-                if (RepositoryModule.token != null || settings.getValue("refCode") != code) return@launch
-                if (token.error == null && token.accessToken != null) {
-                    token.refreshToken?.let { settings.setValues("refCode" to it) }
-                    RepositoryModule.scope = token.scope
-                    RepositoryModule.token = token.accessToken
-                }
-            }
-        }
-
-        fun onCreate() {
-            restoreSession()
-        }
-
-        override fun onDestroy() = viewModelScope.cancel()
+    fun handleDeepLink(link: String) {
+        Napier.i("Link is $link")
     }
 
     fun onBack() {
@@ -154,7 +108,15 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
         return when (config) {
             is TopLevelConfiguration.MainScreenConfiguration.MainNewsConfiguration ->
                 TopLevelChild.MainScreenChild.MainNewsChild(
-                    MainNewsComponent(context = context, openDetail = { selectDetail(config, it) })
+                    MainNewsComponent(
+                        context = context,
+                        repository = newsRepository,
+                        language = languageRepo,
+                        openArticle = { selectDetail(config, NewsPageConfiguration(it)) },
+                        openTitle = { id, type ->
+                            selectDetail(config, SearchedElementConfiguration(SearchCardModel(id = id, searchType = type), type))
+                        },
+                    )
                 )
 
             is TopLevelConfiguration.MainScreenConfiguration.NewsPageConfiguration ->
@@ -162,14 +124,32 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
                     NewsPageComponent(
                         context = context,
                         topic = config.topic,
-                        openDetail = { pushDetail(config, it) },
+                        articleUrl = newsRepository.articleUrl(config.topic.id),
+                        openDetail = { card, type -> pushDetail(config, SearchedElementConfiguration(card, type)) },
                         goBack = ::onBack
                     )
                 )
 
             is TopLevelConfiguration.SearchScreenConfiguration.MainSearchConfiguration ->
                 TopLevelChild.SearchScreenChild.MainSearchScreenChild(
-                    MainSearchComponent(context = context, openDetail = { selectDetail(config, it) })
+                    MainSearchComponent(
+                        context = context,
+                        repository = searchRepository,
+                        language = languageRepo,
+                        openDetail = { hit ->
+                            selectDetail(config, TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration(
+                                cardModel = SearchCardModel(
+                                    id = hit.id,
+                                    image = Image(original = hit.posterUrl),
+                                    english = hit.name,
+                                    russian = hit.russianName,
+                                    searchType = hit.type,
+                                    score = hit.score,
+                                ),
+                                contentType = hit.type,
+                            ))
+                        },
+                    )
                 )
 
             is TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration ->
@@ -178,6 +158,8 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
                         context = context,
                         contentType = config.contentType,
                         cardModel = config.cardModel,
+                        repository = repository,
+                        language = languageRepo,
                         openDetail = { pushDetail(config, it) },
                         goBack = ::onBack
                     )
@@ -185,7 +167,15 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
 
             is TopLevelConfiguration.ProfileScreenConfiguration.MainProfileConfiguration ->
                 TopLevelChild.ProfileScreenChild.MainProfileScreenChild(
-                    MainProfileComponent(context = context, openDetail = { selectDetail(config, it) })
+                    MainProfileComponent(
+                        context = context,
+                        openDetail = { selectDetail(config, it) },
+                        repository = repository,
+                        language = languageRepo,
+                        sessionManager = sessionManager,
+                        session = session,
+                        clipboard = clipboard,
+                    )
                 )
 
             is TopLevelConfiguration.ProfileScreenConfiguration.ProfileHistoryConfiguration ->
@@ -195,7 +185,12 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
 
             is TopLevelConfiguration.ProfileScreenConfiguration.SettingsProfileConfiguration ->
                 TopLevelChild.ProfileScreenChild.SettingsScreenChild(
-                    SettingsComponent(context = context, navigator = navigator)
+                    SettingsComponent(
+                        context = context,
+                        navigator = navigator,
+                        clipboard = clipboard,
+                        session = session,
+                    )
                 )
 
         }
@@ -235,7 +230,10 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
             data object MainNewsConfiguration : MainScreenConfiguration
 
             @Serializable
-            data class NewsPageConfiguration(val topic: HotTopics) : MainScreenConfiguration
+            data class NewsPageConfiguration(
+                @Serializable(with = NewsArticleNavigationSerializer::class)
+                val topic: NewsArticle,
+            ) : MainScreenConfiguration
         }
 
         @Serializable

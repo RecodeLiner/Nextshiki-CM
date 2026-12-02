@@ -64,7 +64,7 @@ import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.bottom_main
 import com.rcl.nextshiki.components.newscomponent.mainpage.HomeSection
 import com.rcl.nextshiki.components.newscomponent.mainpage.MainNewsComponent
-import com.rcl.nextshiki.components.newscomponent.mainpage.subelements.CardElement
+import com.rcl.nextshiki.domain.news.UpcomingEpisode
 import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.withLocalSharedTransition
@@ -78,7 +78,7 @@ import com.rcl.nextshiki.home_loading
 import com.rcl.nextshiki.home_lead_story
 import com.rcl.nextshiki.main_calendar
 import com.rcl.nextshiki.main_news
-import com.rcl.nextshiki.models.topics.HotTopics
+import com.rcl.nextshiki.domain.news.NewsArticle
 import com.rcl.nextshiki.past_calendar
 import com.rcl.nextshiki.search_retry
 import com.rcl.nextshiki.utils.extractLink
@@ -160,12 +160,12 @@ fun MainNewsScreen(component: MainNewsComponent) {
 }
 
 private fun LazyGridScope.newsFeed(
-    state: HomeSection<HotTopics>,
-    entries: List<HotTopics>,
+    state: HomeSection<NewsArticle>,
+    entries: List<NewsArticle>,
     columns: Int,
     wide: Boolean,
     retry: () -> Unit,
-    navigate: (HotTopics) -> Unit,
+    navigate: (NewsArticle) -> Unit,
 ) {
     item("news-title", span = { GridItemSpan(maxLineSpan) }) {
         Heading(
@@ -201,9 +201,9 @@ private fun LazyGridScope.newsFeed(
 
 @Composable
 private fun LeadStory(
-    topic: HotTopics?,
+    topic: NewsArticle?,
     wide: Boolean,
-    navigate: (HotTopics) -> Unit,
+    navigate: (NewsArticle) -> Unit,
     overviewHeight: Dp? = null,
     roomy: Boolean = false,
 ) {
@@ -215,7 +215,7 @@ private fun LeadStory(
 
 @Composable
 private fun CalendarSnapshot(
-    state: HomeSection<CardElement>,
+    state: HomeSection<UpcomingEpisode>,
     wide: Boolean,
     openSchedule: () -> Unit,
     component: MainNewsComponent,
@@ -290,7 +290,7 @@ private fun SnapshotLayout(wide: Boolean, count: Int, entry: @Composable (Int) -
 }
 
 @Composable
-private fun ScheduleDialog(state: HomeSection<CardElement>, onDismiss: () -> Unit, component: MainNewsComponent) {
+private fun ScheduleDialog(state: HomeSection<UpcomingEpisode>, onDismiss: () -> Unit, component: MainNewsComponent) {
     Dialog(onDismissRequest = onDismiss) {
         val code by component.vm.languageRepo.localeVar.collectAsState()
         val cards = (state as? HomeSection.Ready)?.items.orEmpty()
@@ -298,7 +298,7 @@ private fun ScheduleDialog(state: HomeSection<CardElement>, onDismiss: () -> Uni
             cards.sortedBy { it.nextEpisodeAt }
                 .map { it to component.vm.getCurrentTime(it.nextEpisodeAt) }
                 .sortedBy { (_, hours) -> hours < 0 }
-                .groupBy { (card, hours) -> card.nextEpisodeAt.substringBefore('T') to (hours < 0) }
+                .groupBy { (card, hours) -> card.releaseDate to (hours < 0) }
         }
         Surface(
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
@@ -334,7 +334,7 @@ private fun ScheduleDialog(state: HomeSection<CardElement>, onDismiss: () -> Uni
 }
 
 @Composable
-private fun CalendarEntry(card: CardElement, hours: Int, code: String, roomy: Boolean = false, onClick: () -> Unit) {
+private fun CalendarEntry(card: UpcomingEpisode, hours: Int, code: String, roomy: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -404,7 +404,7 @@ private fun SectionStatus(state: HomeSection<*>, retry: () -> Unit) {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun NewsStory(
-    topic: HotTopics,
+    topic: NewsArticle,
     lead: Boolean,
     wide: Boolean,
     tiled: Boolean = false,
@@ -412,7 +412,7 @@ private fun NewsStory(
     roomy: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val image = remember(topic.htmlFooter) { extractLink(topic.htmlFooter, BuildConfig.DOMAIN) }
+    val image = remember(topic.coverHtml) { extractLink(topic.coverHtml, BuildConfig.DOMAIN) }
     val colors = MaterialTheme.colorScheme
     val shape = when {
         overviewHeight != null -> MaterialTheme.shapes.large
@@ -433,7 +433,7 @@ private fun NewsStory(
         val details: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (overviewHeight != null) LeadLabel(roomy = roomy)
-                topic.topicTitle?.let { title ->
+                topic.title?.let { title ->
                     Text(
                         text = title,
                         style = when {
@@ -450,7 +450,7 @@ private fun NewsStory(
                         ),
                     )
                 }
-                topic.user?.nickname?.let { author ->
+                topic.authorName?.let { author ->
                     Text(
                         text = author,
                         style = if (roomy) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,

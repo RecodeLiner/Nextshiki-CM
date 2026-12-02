@@ -41,7 +41,7 @@ import com.rcl.nextshiki.more
 import com.rcl.nextshiki.picture_error
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.utils.getValidImageUrl
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.launch

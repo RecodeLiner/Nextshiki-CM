@@ -1,6 +1,5 @@
 package com.rcl.nextshiki.components.newscomponent.mainpage
 
-import Nextshiki.resources.BuildConfig
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
@@ -10,19 +9,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.asStateFlow
 import com.rcl.nextshiki.components.IWebUri
-import com.rcl.nextshiki.components.RootComponent
-import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.MainScreenConfiguration.NewsPageConfiguration
-import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration
-import com.rcl.nextshiki.components.newscomponent.mainpage.subelements.CardElement
-import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
-import com.rcl.nextshiki.di.language.LanguageModule
 import com.rcl.nextshiki.di.language.LanguageRepo
-import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
-import com.rcl.nextshiki.models.topics.ForumType
-import com.rcl.nextshiki.models.topics.HotTopics
-import com.rcl.nextshiki.utils.getValidUrlByLink
+import com.rcl.nextshiki.domain.news.NewsArticle
+import com.rcl.nextshiki.domain.news.NewsRepository
+import com.rcl.nextshiki.domain.news.UpcomingEpisode
+import com.rcl.nextshiki.domain.search.SearchType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -39,59 +30,48 @@ sealed interface HomeSection<out T> {
 
 class MainNewsComponent(
     context: ComponentContext,
-    private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit
+    repository: NewsRepository,
+    language: LanguageRepo,
+    private val openArticle: (NewsArticle) -> Unit,
+    private val openTitle: (Int, SearchType) -> Unit,
 ) : ComponentContext by context, IWebUri {
-    override val currentLink = MutableStateFlow("${BuildConfig.DOMAIN}/forum/news")
+    override val currentLink = MutableStateFlow(repository.newsUrl)
 
-    val vm = instanceKeeper.getOrCreate { MainNewsViewModel() }
+    val vm = instanceKeeper.getOrCreate("MainNewsViewModel") { MainNewsViewModel(repository, language) }
 
-    class MainNewsViewModel() : InstanceKeeper.Instance {
-        private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
-        val languageRepo: LanguageRepo = LanguageModule.langRepo
-        private val topicsState = MutableStateFlow<HomeSection<HotTopics>>(HomeSection.Loading)
-        private val calendarState = MutableStateFlow<HomeSection<CardElement>>(HomeSection.Loading)
+    class MainNewsViewModel(
+        private val repository: NewsRepository,
+        val languageRepo: LanguageRepo,
+    ) : InstanceKeeper.Instance {
+        private val topicsState = MutableStateFlow<HomeSection<NewsArticle>>(HomeSection.Loading)
+        private val calendarState = MutableStateFlow<HomeSection<UpcomingEpisode>>(HomeSection.Loading)
         val topics = topicsState.asStateFlow()
         val calendar = calendarState.asStateFlow()
         private val coroutine = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var initialized = false
 
         fun getCurrentTime(
-            time: String,
+            time: Instant,
             timeInstance: Instant = Clock.System.now()
         ): Int {
-            val eventInstant = Instant.parse(time)
-            val duration = eventInstant.minus(timeInstance)
+            val duration = time - timeInstance
             return if (duration.isNegative()) -1 else duration.inWholeHours.toInt()
         }
 
         fun onCreate() {
-            load(calendarState, ::loadCalendar)
-            load(topicsState, ::loadTopics)
+            if (initialized) return
+            initialized = true
+            load(calendarState, repository::upcomingEpisodes)
+            load(topicsState, repository::headlines)
         }
 
-        fun retryCalendar() = retry(calendarState, ::loadCalendar)
+        fun retryCalendar() = retry(calendarState, repository::upcomingEpisodes)
 
-        fun retryTopics() = retry(topicsState, ::loadTopics)
+        fun retryTopics() = retry(topicsState, repository::headlines)
 
         override fun onDestroy() {
             coroutine.cancel()
         }
-
-        private suspend fun loadTopics() = ktorRepository.getTopics(forum = ForumType.News)
-
-        private suspend fun loadCalendar() = ktorRepository.getCalendar().mapNotNull { model ->
-            val anime = model.anime ?: return@mapNotNull null
-            val id = anime.id ?: return@mapNotNull null
-            val name = anime.name ?: anime.russian ?: return@mapNotNull null
-            val nextEpisodeAt = model.nextEpisodeAt ?: return@mapNotNull null
-            if (Instant.parseOrNull(nextEpisodeAt) == null) return@mapNotNull null
-            CardElement(
-                id = id,
-                name = name,
-                russian = anime.russian ?: name,
-                imageLink = anime.image?.preview?.let { getValidUrlByLink(it, BuildConfig.DOMAIN) }.orEmpty(),
-                nextEpisodeAt = nextEpisodeAt,
-            )
-        }.distinctBy { it.id }
 
         private fun <T> retry(state: MutableStateFlow<HomeSection<T>>, fetch: suspend () -> List<T>) {
             if (state.compareAndSet(HomeSection.Failed, HomeSection.Loading)) load(state, fetch)
@@ -110,19 +90,9 @@ class MainNewsComponent(
         }
     }
 
-    fun navigateToNews(topic: HotTopics) {
-        openDetail(NewsPageConfiguration(topic))
-    }
+    fun navigateToNews(topic: NewsArticle) = openArticle(topic)
 
-    fun navigateToCard(id: Int, contentType: SearchType = SearchType.Anime) {
-        openDetail(
-            SearchedElementConfiguration(
-                contentType = contentType,
-                cardModel = SearchCardModel(id = id, searchType = contentType)
-            )
-        )
-    }
-
+    fun navigateToCard(id: Int, contentType: SearchType = SearchType.Anime) = openTitle(id, contentType)
 
     init {
         lifecycle.doOnCreate {

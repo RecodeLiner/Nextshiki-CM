@@ -11,8 +11,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,15 +29,17 @@ import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.copy_id
 import com.rcl.nextshiki.copy_link
 import com.rcl.nextshiki.logout
+import com.rcl.nextshiki.logout_retry
+import com.rcl.nextshiki.logout_storage_error
 import com.rcl.nextshiki.open_link_in_browser
 import com.rcl.nextshiki.settings
+import com.rcl.nextshiki.components.profilecomponent.mainprofile.LogoutState
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
 import com.rcl.nextshiki.compose.screens.content.ProfileObject
 import com.rcl.nextshiki.compose.stringResource
 import com.rcl.nextshiki.compose.resources.Res
 import com.rcl.nextshiki.compose.resources.ic_history
 import com.rcl.nextshiki.compose.resources.ic_menu
-import com.rcl.nextshiki.di.clipboard.ClipboardImpl
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,8 +49,19 @@ fun MainProfileScreen(mainProfileComponent: MainProfileComponent) {
     val currentCode by vm.language.localeVar.collectAsState()
     val isAuth by vm.isAuth.collectAsState()
     val mainObject by vm.mainAuthedObject.collectAsState()
+    val logoutState by vm.logoutState.collectAsState()
+    val snackbarHost = remember { SnackbarHostState() }
+    val logoutError = stringResource(SharedRes.strings.logout_storage_error)
+    val retry = stringResource(SharedRes.strings.logout_retry)
 
-    Scaffold(topBar = {
+    LaunchedEffect(logoutState, logoutError, retry) {
+        if (logoutState == LogoutState.Failed) {
+            val result = snackbarHost.showSnackbar(logoutError, actionLabel = retry, withDismissAction = true)
+            if (result == SnackbarResult.ActionPerformed) vm.logout() else vm.dismissLogoutFailure()
+        }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }, topBar = {
         CenterAlignedTopAppBar(windowInsets = WindowInsets(0), title = {
             mainObject.nickname?.let {
                 Text(
@@ -54,11 +71,13 @@ fun MainProfileScreen(mainProfileComponent: MainProfileComponent) {
         }, actions = {
             ActionBlock(
                 isAuth = isAuth,
+                copyToClipboard = vm::copyToClipboard,
                 navigateToHistory = mainProfileComponent::navigateToHistory,
                 url = mainObject.url,
                 id = mainObject.id,
                 navigateToSettings = mainProfileComponent::navigateToSettings,
-                logoutFun = vm::logout
+                logoutFun = vm::logout,
+                logoutEnabled = logoutState != LogoutState.InProgress,
             )
         })
     }) { paddingValues ->
@@ -83,9 +102,11 @@ fun MainProfileScreen(mainProfileComponent: MainProfileComponent) {
 @Composable
 private fun ActionBlock(
     isAuth: Boolean,
+    copyToClipboard: (String) -> Unit,
     navigateToHistory: () -> Unit,
     navigateToSettings: () -> Unit,
     logoutFun: () -> Unit,
+    logoutEnabled: Boolean,
     url: String?,
     id: Int?,
 ) {
@@ -106,6 +127,7 @@ private fun ActionBlock(
         ) {
             if (!url.isNullOrEmpty()) {
                 AuthedBlock(
+                    copyToClipboard = copyToClipboard,
                     expandedChange = {
                         expanded = it
                     },
@@ -125,7 +147,7 @@ private fun ActionBlock(
                 DropdownMenuItem(onClick = {
                     logoutFun()
                     expanded = false
-                }, text = {
+                }, enabled = logoutEnabled, text = {
                     Text(
                         stringResource(SharedRes.strings.logout)
                     )
@@ -137,6 +159,7 @@ private fun ActionBlock(
 
 @Composable
 private fun AuthedBlock(
+    copyToClipboard: (String) -> Unit,
     url: String,
     expandedChange: (Boolean) -> Unit,
     id: Int?
@@ -150,9 +173,8 @@ private fun AuthedBlock(
             stringResource(SharedRes.strings.open_link_in_browser)
         )
     })
-    val clipboard = remember { ClipboardImpl() }
     DropdownMenuItem(onClick = {
-        clipboard.copyToClipboard(url)
+        copyToClipboard(url)
         expandedChange(false)
     },
         text = {
@@ -163,7 +185,7 @@ private fun AuthedBlock(
     id?.let { profileId ->
         DropdownMenuItem(
             onClick = {
-                clipboard.copyToClipboard(profileId.toString())
+                copyToClipboard(profileId.toString())
                 expandedChange(false)
             },
             text = {

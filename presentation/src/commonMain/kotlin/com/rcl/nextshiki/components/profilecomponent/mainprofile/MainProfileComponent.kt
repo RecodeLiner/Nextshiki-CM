@@ -7,43 +7,63 @@ import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.ProfileScreenConfiguration.ProfileHistoryConfiguration
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.ProfileScreenConfiguration.SettingsProfileConfiguration
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration
+import com.rcl.nextshiki.components.auth.SessionManager
 import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
-import com.rcl.nextshiki.di.language.LanguageModule
+import com.rcl.nextshiki.di.ShikimoriSession
+import com.rcl.nextshiki.di.clipboard.IClipboard
 import com.rcl.nextshiki.di.language.LanguageRepo
-import com.rcl.nextshiki.di.settings.ISettingsRepo
-import com.rcl.nextshiki.di.settings.SettingsModuleObject
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.users.UserObject
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class LogoutState { Idle, InProgress, Failed }
+
 class MainProfileComponent(
     private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit,
     private val context: ComponentContext,
+    repository: KtorRepository,
+    language: LanguageRepo,
+    sessionManager: SessionManager,
+    session: ShikimoriSession,
+    clipboard: IClipboard,
 ) : ComponentContext by context {
 
-    val vm = instanceKeeper.getOrCreate { MainProfileViewModel() }
+    val vm = instanceKeeper.getOrCreate("MainProfileViewModel") {
+        MainProfileViewModel(repository, language, sessionManager, session, clipboard)
+    }
 
-    class MainProfileViewModel : InstanceKeeper.Instance {
-        private val coroutine = CoroutineScope(Dispatchers.Main)
-        val language: LanguageRepo = LanguageModule.langRepo
-        val settings: ISettingsRepo = SettingsModuleObject.settingsImpl
-        val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
+    class MainProfileViewModel(
+        private val ktorRepository: KtorRepository,
+        val language: LanguageRepo,
+        private val sessionManager: SessionManager,
+        session: ShikimoriSession,
+        private val clipboard: IClipboard,
+    ) : InstanceKeeper.Instance {
+        private val requestErrorHandler = CoroutineExceptionHandler { _, _ ->
+            Napier.w("Could not complete the Shikimori profile request")
+        }
+        private val coroutine = CoroutineScope(SupervisorJob() + Dispatchers.Main + requestErrorHandler)
         val isAuth = MutableStateFlow(false)
         val id = MutableStateFlow(0)
         val mainAuthedObject = MutableStateFlow(UserObject())
+        private val mutableLogoutState = MutableStateFlow(LogoutState.Idle)
+        val logoutState = mutableLogoutState.asStateFlow()
 
         init {
             coroutine.launch {
-                RepositoryModule.authenticationToken.collectLatest { token ->
+                session.authenticationToken.collectLatest { token ->
                     if (token == null) {
                         clearProfile()
                     } else {
@@ -68,6 +88,8 @@ class MainProfileComponent(
             isAuth.value = true
         }
 
+        fun copyToClipboard(text: String) = clipboard.copyToClipboard(text)
+
         fun addToFriends(isFriends: Boolean) {
             coroutine.launch {
                 ktorRepository.friends(isAdd = isFriends, id = id.value)
@@ -82,23 +104,19 @@ class MainProfileComponent(
             }
         }
 
+        suspend fun signIn(code: String): Boolean = sessionManager.signIn(code).await()
+
         fun logout() {
-            val token = RepositoryModule.token
-            RepositoryModule.scope = null
-            RepositoryModule.token = null
-            clearProfile()
+            if (mutableLogoutState.value == LogoutState.InProgress) return
+            mutableLogoutState.value = LogoutState.InProgress
+            val signOut = sessionManager.signOut()
             coroutine.launch {
-                settings.setValues("id" to null, "refCode" to null, "authCode" to null)
-                if (token != null) {
-                    try {
-                        ktorRepository.signOut(token)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // Local sign-out also works offline.
-                    }
-                }
+                mutableLogoutState.value = if (signOut.await()) LogoutState.Idle else LogoutState.Failed
             }
+        }
+
+        fun dismissLogoutFailure() {
+            mutableLogoutState.compareAndSet(LogoutState.Failed, LogoutState.Idle)
         }
 
         private fun clearProfile() {

@@ -64,7 +64,7 @@ import com.rcl.nextshiki.compose.HorizontalRoundedCornerShape
 import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.noRippleClickable
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.users.UserObject
 import com.rcl.nextshiki.compose.stringResource
 import com.rcl.nextshiki.models.universal.Image as ImageModel

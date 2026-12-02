@@ -57,6 +57,7 @@ import com.mohamedrejeb.richeditor.ui.material3.RichText
 import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.common_roles
 import com.rcl.nextshiki.components.searchcomponent.searchedelementscreen.TitleLoadState
+import com.rcl.nextshiki.compose.labelResource
 import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.screens.rememberUriHandler
@@ -73,7 +74,7 @@ import com.rcl.nextshiki.models.searchobject.ISearchRoles
 import com.rcl.nextshiki.models.searchobject.ISearchScore
 import com.rcl.nextshiki.models.searchobject.ISearchStatus
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.anime.AnimeObject
 import com.rcl.nextshiki.models.searchobject.manga.MangaObject
 import com.rcl.nextshiki.models.searchobject.ranobe.RanobeObject
@@ -224,7 +225,7 @@ private fun TitleHeading(data: CommonSearchInterface, type: SearchType, language
         Column(Modifier.widthIn(max = 820.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             withLocalSharedTransition {
                 Text(
-                    text = name.ifBlank { stringResource(type.stringResource) },
+                    text = name.ifBlank { stringResource(type.labelResource) },
                     style = when {
                         expanded -> MaterialTheme.typography.displaySmall
                         wide -> MaterialTheme.typography.headlineLarge
@@ -367,7 +368,7 @@ private fun RelatedStrip(
                         if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                     Text(
-                        localizedName(language, item.english, item.russian).ifBlank { stringResource(item.searchType.stringResource) },
+                        localizedName(language, item.english, item.russian).ifBlank { stringResource(item.searchType.labelResource) },
                         Modifier.padding(8.dp),
                         style = MaterialTheme.typography.labelLarge,
                         minLines = 2,

@@ -17,6 +17,8 @@
     <string name="login">Авторизоваться</string>
     <string name="login_in_browser">Войти в браузере</string>
     <string name="logout">Выйти</string>
+    <string name="logout_storage_error">Не удалось удалить сохранённую сессию. Проверьте, разблокировано ли системное хранилище, и повторите попытку.</string>
+    <string name="logout_retry">Повторить</string>
     <string name="main_calendar">Календарь</string>
     <string name="main_news">Новости</string>
     <string name="main_top_app_bar">Главная</string>

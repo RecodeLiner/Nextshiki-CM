@@ -26,6 +26,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(project(":domain"))
             implementation(project(":resources"))
             implementation(project(":models"))
             implementation(project(":utils"))

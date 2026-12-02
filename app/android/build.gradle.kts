@@ -50,9 +50,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":presentation"))
+    implementation(project(":app:graph"))
     implementation(project(":ui:compose"))
     implementation(project(":data:settings"))
+    implementation(project(":core:clipboard"))
     implementation(libs.androidx.activityCompose)
     implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)

@@ -5,15 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import com.rcl.nextshiki.di.settingskey.loadSettingsKey
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 
-private lateinit var applicationContext: Context
+fun createSettingsRepository(context: Context, scope: CoroutineScope): ISettingsRepo =
+    SettingsImpl(createSettingsStore(context.applicationContext, scope))
 
-fun initializeSettings(context: Context) {
-    applicationContext = context.applicationContext
-}
-
-internal actual fun createSettingsStore(): DataStore<StoredSettings> {
-    val context = applicationContext
+private fun createSettingsStore(context: Context, scope: CoroutineScope): DataStore<StoredSettings> {
     val legacy = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
     val migration = LegacySettingsMigration(
         preferencesFile = File(context.filesDir, "datastore/$LEGACY_SETTINGS_FILE"),
@@ -34,6 +31,7 @@ internal actual fun createSettingsStore(): DataStore<StoredSettings> {
     return DataStoreFactory.create(
         serializer = EncryptedSettingsSerializer(::loadSettingsKey),
         migrations = listOf(migration),
+        scope = scope,
         produceFile = { File(context.noBackupFilesDir, SETTINGS_FILE) },
     )
 }

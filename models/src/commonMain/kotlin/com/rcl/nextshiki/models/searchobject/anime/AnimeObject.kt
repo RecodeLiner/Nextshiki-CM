@@ -10,7 +10,7 @@ import com.rcl.nextshiki.models.searchobject.ISearchScore
 import com.rcl.nextshiki.models.searchobject.ISearchStatus
 import com.rcl.nextshiki.models.searchobject.RatesScoresStats
 import com.rcl.nextshiki.models.searchobject.RolesClass
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.UserRate
 import com.rcl.nextshiki.models.searchobject.users.ContentScore
 import com.rcl.nextshiki.models.universal.Image
