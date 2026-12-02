@@ -1,109 +1,75 @@
 package com.rcl.nextshiki.compose.screens
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.components.searchcomponent.searchedelementscreen.SearchedElementComponent
-import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
-import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.screens.content.SearchedContentCommon
-import com.rcl.nextshiki.compose.withLocalSharedTransition
-import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
-import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.home_calendar_close
+import com.rcl.nextshiki.news_back
+import com.rcl.nextshiki.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_arrow_back
+import com.rcl.nextshiki.compose.resources.ic_close
+import org.jetbrains.compose.resources.vectorResource
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchedElementScreen(searchedElementComponent: SearchedElementComponent) {
-    val vm = searchedElementComponent.vm
-    val currentCode by vm.languageRepo.localeVar.collectAsState()
-    val searchedElement by vm.searchedElement.collectAsState()
+fun SearchedElementScreen(component: SearchedElementComponent, closePane: Boolean = false) {
+    val vm = component.vm
+    val language by vm.languageRepo.localeVar.collectAsState()
+    val data by vm.searchedElement.collectAsState()
+    val loadState by vm.loadState.collectAsState()
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
-    Scaffold(
-        topBar = {
-            searchedElement.name?.let {
-                searchedElement.russian?.let { russian ->
-                    CustomTopAppBar(
-                        name = getLangRes(
-                            currentCode = currentCode,
-                            russian = russian,
-                            english = it,
-                        ),
-                        id = searchedElement.id,
-                        popBack = searchedElementComponent::popBack
-                    )
-                }
-            }
-        },
-        content = { paddingValues ->
-            Box(modifier = Modifier.padding(paddingValues).padding(horizontal = 10.dp)) {
-                DisplaySearchedElement(
-                    currentCode,
-                    searchedElement,
-                    vm.contentType,
-                    searchedElementComponent::navigateTo
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gutter = if (maxWidth >= 1400.dp) 40.dp else if (maxWidth >= 360.dp) 24.dp else 20.dp
+        Scaffold(
+            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+            contentWindowInsets = WindowInsets(0),
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(vm.contentType.stringResource)) },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = component::popBack,
+                            modifier = Modifier.padding(start = gutter - 16.dp),
+                        ) {
+                            Icon(
+                                if (closePane) vectorResource(Res.drawable.ic_close) else vectorResource(Res.drawable.ic_arrow_back),
+                                stringResource(if (closePane) SharedRes.strings.home_calendar_close else SharedRes.strings.news_back),
+                            )
+                        }
+                    },
+                    windowInsets = WindowInsets(0),
+                    scrollBehavior = scroll,
                 )
-            }
+            },
+        ) { insets ->
+            SearchedContentCommon(
+                searchType = vm.contentType,
+                language = language,
+                data = data,
+                loadState = loadState,
+                onRetry = vm::retry,
+                navigate = component::navigateTo,
+                modifier = Modifier.padding(insets),
+            )
         }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
-@Composable
-private fun CustomTopAppBar(
-    name: String,
-    id: Int?,
-    popBack: () -> Unit
-) {
-    CenterAlignedTopAppBar(
-        title = {
-            withLocalSharedTransition {
-                Text(
-                    maxLines = 2,
-                    text = name,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.sharedBounds(
-                        rememberSharedContentState("searched_card_${id}_name"),
-                        LocalAnimatedVisibilityScope.current
-                    )
-                )
-            }
-        },
-        navigationIcon = {
-            IconButton(onClick = popBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back from content"
-                )
-            }
-        }
-    )
-}
-
-@Composable
-fun DisplaySearchedElement(
-    currentCode: String,
-    searchedElement: CommonSearchInterface,
-    contentType: SearchType,
-    navigateTo: (SearchCardModel, SearchType) -> Unit
-) {
-    SearchedContentCommon(
-        searchType = contentType,
-        currentCode = currentCode,
-        data = searchedElement,
-        navigateTo = navigateTo
-    )
+    }
 }

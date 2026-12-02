@@ -15,6 +15,8 @@ import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.header
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 
 object RepositoryModule {
@@ -43,9 +45,7 @@ object RepositoryModule {
             }
             defaultRequest {
                 header("User-Agent", userAgent)
-                if (token != null) {
-                    header("Authorization", "Bearer $token")
-                }
+                token?.let { header("Authorization", "Bearer $it") }
             }
         }
 
@@ -59,7 +59,12 @@ object RepositoryModule {
         return ktorRepository
     }
 
-    var token: String? = null
+    private val currentToken = MutableStateFlow<String?>(null)
+    val authenticationToken = currentToken.asStateFlow()
+    var token: String?
+        get() = currentToken.value
+        set(value) { currentToken.value = value }
+
     var scope: String? = null
 }
 

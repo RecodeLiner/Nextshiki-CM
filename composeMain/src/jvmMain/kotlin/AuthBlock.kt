@@ -22,14 +22,15 @@ import androidx.compose.ui.Alignment.Companion.Center
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import com.rcl.nextshiki.SharedRes.strings.login
-import com.rcl.nextshiki.SharedRes.strings.login_in_browser
-import com.rcl.nextshiki.SharedRes.strings.not_logged_in
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.login
+import com.rcl.nextshiki.login_in_browser
+import com.rcl.nextshiki.not_logged_in
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
 import com.rcl.nextshiki.di.KtorRepository
 import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.di.settings.ISettingsRepo
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -50,7 +51,7 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.align(Center)) {
             Text(
-                text = stringResource(not_logged_in)
+                text = stringResource(SharedRes.strings.not_logged_in)
             )
             OutlinedTextField(
                 modifier = Modifier.padding(top = 10.dp),
@@ -71,11 +72,10 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
                 }
             ) {
                 Text(
-                    text = stringResource(login_in_browser)
+                    text = stringResource(SharedRes.strings.login_in_browser)
                 )
             }
             DesktopLoginButton(
-                updateState = viewModel::updateAuthState,
                 code = enteredText,
                 errorUpdate = { isError = it },
                 repo = ktorRepository,
@@ -87,7 +87,6 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
 
 @Composable
 private fun DesktopLoginButton(
-    updateState: (Boolean) -> Unit,
     errorUpdate: (Boolean) -> Unit,
     repo: KtorRepository,
     settings: ISettingsRepo,
@@ -105,13 +104,10 @@ private fun DesktopLoginButton(
                     clientSecret = CLIENT_SECRET_DESK,
                     redirectUri = REDIRECT_URI_DESK
                 )
-                if (token.error == null) {
-                    settings.addValue(key = "authCode", value = code)
-                    settings.addValue(key = "refCode", value = token.refreshToken!!)
-
-                    RepositoryModule.token = token.accessToken!!
-                    RepositoryModule.scope = token.scope!!
-                    updateState(true)
+                if (token.error == null && token.accessToken != null) {
+                    settings.setValues("authCode" to code, "refCode" to token.refreshToken)
+                    RepositoryModule.scope = token.scope
+                    RepositoryModule.token = token.accessToken
                 } else {
                     errorUpdate(true)
                     delay(1500)
@@ -121,7 +117,7 @@ private fun DesktopLoginButton(
         }
     ) {
         Text(
-            text = stringResource(login)
+            text = stringResource(SharedRes.strings.login)
         )
     }
 }

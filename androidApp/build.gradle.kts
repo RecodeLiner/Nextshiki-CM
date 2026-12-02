@@ -52,9 +52,9 @@ kotlin {
 dependencies {
     implementation(project(":components"))
     implementation(project(":composeMain"))
+    implementation(project(":di:settings"))
     implementation(libs.androidx.activityCompose)
-    implementation(libs.androidx.appcompat)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(compose.material3)
+    implementation(libs.compose.material3)
     debugImplementation(libs.leak.canary)
 }

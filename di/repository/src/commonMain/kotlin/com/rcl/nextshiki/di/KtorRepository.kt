@@ -34,6 +34,7 @@ import com.rcl.nextshiki.models.topics.LinkedTypes
 import com.rcl.nextshiki.models.topics.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -92,9 +93,8 @@ class KtorRepository(private val httpClient: HttpClient) {
         //null if token is not setup
     }
 
-    suspend fun signOut() {
-        val url = "$baseUrl/api/users/sign_out"
-        return httpClient.post(url).body()
+    suspend fun signOut(token: String) {
+        httpClient.post("$baseUrl/api/users/sign_out") { bearerAuth(token) }
     }
 
     suspend fun getGenres(locale: String = "en") = withContext(Dispatchers.IO) {

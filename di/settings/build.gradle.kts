@@ -11,7 +11,14 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.bundles.multiplatform.settings)
+            implementation(libs.datastore.core)
+            implementation(libs.kotlinx.coroutines.core)
+        }
+        androidMain.dependencies {
+            implementation(libs.datastore.android)
+        }
+        jvmMain.dependencies {
+            implementation(libs.okio)
         }
     }
 }

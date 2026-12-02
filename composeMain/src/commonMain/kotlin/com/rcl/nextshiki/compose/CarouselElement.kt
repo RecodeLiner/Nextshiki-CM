@@ -18,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NavigateNext
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -39,15 +36,19 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.size.Size
-import com.rcl.nextshiki.SharedRes.strings.more
-import com.rcl.nextshiki.SharedRes.strings.picture_error
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.more
+import com.rcl.nextshiki.picture_error
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
 import com.rcl.nextshiki.models.searchobject.SearchType
 import com.rcl.nextshiki.utils.getValidImageUrl
 import dev.icerock.moko.resources.StringResource
-import dev.icerock.moko.resources.compose.stringResource
 import kotlinx.coroutines.launch
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_chevron_right
+import com.rcl.nextshiki.compose.resources.ic_error
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun CommonCarouselList(
@@ -150,11 +151,11 @@ private fun MoreFriendsItem() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            Icons.AutoMirrored.Filled.NavigateNext,
+            vectorResource(Res.drawable.ic_chevron_right),
             contentDescription = "more friends",
             modifier = Modifier.size(50.dp)
         )
-        Text(stringResource(more), maxLines = 1)
+        Text(stringResource(SharedRes.strings.more), maxLines = 1)
     }
 }
 
@@ -167,8 +168,8 @@ private fun CarouselIcon(url: String) {
     when (painterState) {
         is AsyncImagePainter.State.Error -> {
             Column {
-                Icon(Icons.Default.Error, contentDescription = "error in carousel")
-                Text(stringResource(picture_error))
+                Icon(vectorResource(Res.drawable.ic_error), contentDescription = "error in carousel")
+                Text(stringResource(SharedRes.strings.picture_error))
             }
         }
 

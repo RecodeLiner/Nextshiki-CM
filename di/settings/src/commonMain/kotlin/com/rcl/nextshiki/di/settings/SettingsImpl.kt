@@ -1,19 +1,21 @@
 package com.rcl.nextshiki.di.settings
 
-import com.russhwolf.settings.Settings
-import com.russhwolf.settings.get
-import com.russhwolf.settings.set
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.first
 
-class SettingsImpl(private val settings: Settings) : ISettingsRepo {
-    override fun addValue(key: String, value: String) {
-        settings[key] = value
+internal class SettingsImpl(private val store: DataStore<Preferences>) : ISettingsRepo {
+    override suspend fun setValues(vararg values: Pair<String, String?>) {
+        store.edit { preferences ->
+            for ((name, value) in values) {
+                val key = stringPreferencesKey(name)
+                if (value == null) preferences.remove(key) else preferences[key] = value
+            }
+        }
     }
 
-    override fun removeValue(key: String) {
-        settings.remove(key)
-    }
-
-    override fun getValue(key: String): String? {
-        return settings[key]
-    }
+    override suspend fun getValue(key: String): String? =
+        store.data.first()[stringPreferencesKey(key)]
 }

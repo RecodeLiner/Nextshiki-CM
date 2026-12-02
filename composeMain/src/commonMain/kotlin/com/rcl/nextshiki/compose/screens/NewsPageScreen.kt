@@ -2,358 +2,271 @@ package com.rcl.nextshiki.compose.screens
 
 import Nextshiki.resources.BuildConfig
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material3.Card
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImagePainter.State
-import coil3.compose.LocalPlatformContext
-import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
-import coil3.size.Size
-import com.materialkolor.ktx.harmonize
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichText
-import com.rcl.nextshiki.SharedRes.strings.news_linked
-import com.rcl.nextshiki.SharedRes.strings.news_source
+import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.components.newscomponent.newspage.NewsPageComponent
-import com.rcl.nextshiki.compose.AdaptiveRow
 import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.withLocalSharedTransition
+import com.rcl.nextshiki.main_news
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
 import com.rcl.nextshiki.models.searchobject.SearchType
-import com.rcl.nextshiki.models.topics.Linked
-import com.rcl.nextshiki.models.topics.User
+import com.rcl.nextshiki.models.topics.HotTopics
+import com.rcl.nextshiki.home_calendar_close
+import com.rcl.nextshiki.news_back
+import com.rcl.nextshiki.news_linked
 import com.rcl.nextshiki.utils.extractLink
 import com.rcl.nextshiki.utils.getValidUrlByLink
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_arrow_back
+import com.rcl.nextshiki.compose.resources.ic_close
+import org.jetbrains.compose.resources.vectorResource
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewsPageScreen(
-    component: NewsPageComponent
-) {
+fun NewsPageScreen(component: NewsPageComponent, closePane: Boolean = false) {
     val topic = component.topic
+    val cover = remember(topic.htmlFooter) { extractLink(topic.htmlFooter, BuildConfig.DOMAIN) }
+    val related = topic.linked?.name
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollState = rememberScrollState()
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                windowInsets = WindowInsets(0),
-                navigationIcon = {
-                    IconButton(onClick = component::navBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                title = {
-                    withLocalSharedTransition {
-                        topic.topicTitle?.let {
-                            Text(
-                                it,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.sharedBounds(
-                                    rememberSharedContentState("${topic.id} news title"),
-                                    LocalAnimatedVisibilityScope.current
-                                )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 940.dp
+        val expanded = maxWidth >= 1440.dp
+        val gutter = when {
+            expanded -> 40.dp
+            maxWidth >= 360.dp -> 24.dp
+            else -> 20.dp
+        }
+        val showAside = wide && (cover != null || related != null)
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentWindowInsets = WindowInsets(0),
+            topBar = {
+                TopAppBar(
+                    windowInsets = WindowInsets(0),
+                    scrollBehavior = scrollBehavior,
+                    title = { Text(stringResource(SharedRes.strings.main_news)) },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = component::navBack,
+                            modifier = Modifier.padding(start = gutter - 16.dp),
+                        ) {
+                            Icon(
+                                if (closePane) vectorResource(Res.drawable.ic_close) else vectorResource(Res.drawable.ic_arrow_back),
+                                stringResource(if (closePane) SharedRes.strings.home_calendar_close else SharedRes.strings.news_back),
                             )
                         }
-                    }
-                }
-            )
-        }) { paddings ->
-        Box(modifier = Modifier.padding(paddings)) {
-            AdaptiveRow(
-                {
-                    item("${topic.id} image") {
-                        topic.id?.let {
-                            ImageBlock(
-                                link = extractLink(topic.htmlFooter, BuildConfig.DOMAIN),
-                                argId = it
-                            )
-                        }
-                    }
-                    item("${topic.id} linked") {
-                        LinkedBlock(linked = topic.linked)
-                    }
-                    item("${topic.id} user") {
-                        topic.id?.let { UserBlock(user = topic.user, argId = it) }
-                    }
-                },
-                {
-                    item(key = "${topic.id} text") {
-                        DescriptionBlock(
-                            navigate = component::navigateTo,
-                            htmlBody = topic.htmlBody
-                        )
-                    }
-                }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun ImageBlock(argId: Int, link: String?) = Box {
-    val painter = rememberAsyncImagePainter(
-        ImageRequest
-            .Builder(LocalPlatformContext.current)
-            .data(link)
-            .size(Size.ORIGINAL)
-            .build()
-    )
-    val painterState by painter.state.collectAsState()
-    when (painterState) {
-        is State.Success -> {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                withLocalSharedTransition {
-                    Image(
-                        painter = painter,
-                        contentDescription = "News Screen image",
-                        modifier = Modifier.sharedBounds(
-                            rememberSharedContentState("$argId news image"),
-                            LocalAnimatedVisibilityScope.current
-                        )
-                    )
-                }
-            }
-        }
-
-        is State.Loading -> {
-            CircularProgressIndicator()
-        }
-
-        is State.Error -> {
-            Icon(
-                imageVector = Icons.Filled.Error,
-                contentDescription = "Error News Screen Icon"
-            )
-        }
-
-        else -> {
-
-        }
-    }
-}
-
-@Composable
-private fun LinkedBlock(linked: Linked?) {
-    linked?.let {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(10.dp)) {
-                Text(
-                    style = MaterialTheme.typography.headlineSmall,
-                    text = "${stringResource(news_linked)}:"
+                    },
                 )
-                linked.name?.let { linkedName ->
-                    Text(
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(start = 15.dp),
-                        text = linkedName
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun UserBlock(argId: Int, user: User?) {
-    user?.let {
-        Card(modifier = Modifier.fillMaxWidth()) {
+            },
+        ) { insets ->
             Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxSize().padding(insets).verticalScroll(scrollState)
+                    .padding(start = gutter, end = gutter, top = if (wide) 32.dp else 20.dp, bottom = 40.dp),
             ) {
-                Text(
-                    style = MaterialTheme.typography.headlineSmall,
-                    text = "${stringResource(news_source)}:"
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(15.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    withLocalSharedTransition {
-                        Box {
-                            val painter = rememberAsyncImagePainter(
-                                ImageRequest
-                                    .Builder(LocalPlatformContext.current)
-                                    .data(user.image?.x160)
-                                    .size(Size.ORIGINAL)
-                                    .build()
-                            )
-                            val painterState by painter.state.collectAsState()
-                            when (painterState) {
-                                is State.Success -> {
-
-                                    Image(
-                                        modifier =
-                                        Modifier
-                                            .clip(CircleShape)
-                                            .sharedBounds(
-                                                sharedContentState =
-                                                rememberSharedContentState("$argId news source image"),
-                                                animatedVisibilityScope = LocalAnimatedVisibilityScope.current,
-                                                clipInOverlayDuringTransition = OverlayClip(
-                                                    CircleShape
-                                                ),
-                                                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds
-                                            ),
-                                        painter = painter,
-                                        contentDescription = "News Screen user"
-                                    )
-                                }
-
-                                is State.Loading -> {
-                                    CircularProgressIndicator()
-                                }
-
-                                is State.Error -> {
-                                    Icon(
-                                        imageVector = Icons.Filled.Error,
-                                        contentDescription = "Error News Screen user"
-                                    )
-                                }
-
-                                else -> {
-
-                                }
+                if (showAside) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 1360.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (expanded) 48.dp else 32.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            ArticleHeading(topic, wide = true)
+                            if (!topic.htmlBody.isNullOrBlank()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ArticleBody(topic.htmlBody, component::navigateTo, wide = true)
                             }
                         }
-                        user.nickname?.let {
-                            Text(
-                                text = it,
-                                modifier = Modifier
-                                    .sharedBounds(
-                                        sharedContentState =
-                                        rememberSharedContentState("$argId news source nickname"),
-                                        animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-                                    )
-                            )
+                        Column(
+                            Modifier.width(if (expanded) 464.dp else 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (cover != null) ArticleCover(topic.id, cover)
+                            if (related != null) RelatedTitle(related)
                         }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        ArticleHeading(topic, wide = wide)
+                        if (cover != null) ArticleCover(topic.id, cover)
+                        ArticleBody(topic.htmlBody, component::navigateTo, wide = wide)
+                        if (related != null) RelatedTitle(related)
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun ArticleHeading(topic: HotTopics, wide: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        withLocalSharedTransition {
+            Text(
+                text = topic.topicTitle ?: stringResource(SharedRes.strings.main_news),
+                style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() }.sharedBounds(
+                    rememberSharedContentState("${topic.id} news title"),
+                    LocalAnimatedVisibilityScope.current,
+                ),
+            )
+        }
+        val author = topic.user?.nickname
+        val date = topic.createdAt?.substringBefore('T')
+        if (author != null || date != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                topic.user?.image?.x160?.let { avatar ->
+                    AsyncImage(
+                        model = avatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(36.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                }
+                Column {
+                    if (author != null) {
+                        withLocalSharedTransition {
+                            Text(
+                                author,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.sharedBounds(
+                                    rememberSharedContentState("${topic.id} news source nickname"),
+                                    LocalAnimatedVisibilityScope.current,
+                                ),
+                            )
+                        }
+                    }
+                    if (date != null) {
+                        Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun ArticleCover(id: Int?, url: String) {
+    val shape = MaterialTheme.shapes.large
+    withLocalSharedTransition {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).sharedBounds(
+                rememberSharedContentState("$id news image"),
+                LocalAnimatedVisibilityScope.current,
+                clipInOverlayDuringTransition = OverlayClip(shape),
+            ).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow),
+        )
+    }
+}
+
+@Composable
+private fun RelatedTitle(title: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(SharedRes.strings.news_linked),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
 @OptIn(ExperimentalRichTextApi::class)
 @Composable
-private fun DescriptionBlock(navigate: (SearchCardModel, SearchType) -> Unit, htmlBody: String?) {
+private fun ArticleBody(html: String?, navigate: (SearchCardModel, SearchType) -> Unit, wide: Boolean = false) {
+    if (html.isNullOrBlank()) return
     val state = rememberRichTextState()
-
-    val myUriHandler = rememberUriHandler(navigate)
-
-    state.config.linkColor = Color.Blue.harmonize(MaterialTheme.colorScheme.onBackground)
-
-    htmlBody?.let { state.setHtml(it) }
-
-    CompositionLocalProvider(LocalUriHandler provides myUriHandler) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            RichText(
-                modifier = Modifier.padding(10.dp),
-                style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onBackground),
-                state = state
-            )
-        }
+    val links = rememberUriHandler(navigate)
+    val colors = MaterialTheme.colorScheme
+    val body = MaterialTheme.typography.bodyLarge
+    LaunchedEffect(state, html) { state.setHtml(html) }
+    LaunchedEffect(state, colors.primary) { state.config.linkColor = colors.primary }
+    CompositionLocalProvider(LocalUriHandler provides links) {
+        RichText(
+            modifier = Modifier.fillMaxWidth(),
+            style = if (wide) body.copy(color = colors.onSurface, fontSize = 18.sp, lineHeight = 28.sp)
+            else body.copy(color = colors.onSurface),
+            state = state,
+        )
     }
 }
 
 @Composable
-fun rememberUriHandler(navigateTo: (SearchCardModel, SearchType) -> Unit) = remember {
-    val excludedUrl = listOf(
-        "animes/studio/",
-        "mangas/studio/"
-    )
+fun rememberUriHandler(navigateTo: (SearchCardModel, SearchType) -> Unit): UriHandler = remember(navigateTo) {
     object : UriHandler {
         override fun openUri(uri: String) {
-            val fixedLink = getValidUrlByLink(uri, BuildConfig.DOMAIN)
-
-            if (excludedUrl.any { fixedLink.contains(it) }) return
-
-            val list = fixedLink.split("/")
-
-            when (list[3]) {
-                "animes" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.Anime
-                    ), SearchType.Anime
-                )
-
-                "mangas" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.Manga
-                    ), SearchType.Manga
-                )
-
-                "ranobe" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.Ranobe
-                    ), SearchType.Ranobe
-                )
-
-                "people" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.People
-                    ), SearchType.People
-                )
-
-                "users" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.Users
-                    ), SearchType.Users
-                )
-
-                "characters" -> navigateTo(
-                    SearchCardModel(
-                        id = list[4].split("-")[0].toIntOrNull() ?: 0,
-                        searchType = SearchType.Characters
-                    ), SearchType.Characters
-                )
-
-                else -> {}
+            val segments = getValidUrlByLink(uri, BuildConfig.DOMAIN).split('/')
+            val type = when (segments.getOrNull(3)) {
+                "animes" -> SearchType.Anime
+                "mangas" -> SearchType.Manga
+                "ranobe" -> SearchType.Ranobe
+                "people" -> SearchType.People
+                "users" -> SearchType.Users
+                "characters" -> SearchType.Characters
+                else -> return
             }
+            val id = segments.getOrNull(4)?.substringBefore('-')?.toIntOrNull() ?: return
+            navigateTo(SearchCardModel(id = id, searchType = type), type)
         }
     }
 }

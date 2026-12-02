@@ -1,20 +1,28 @@
 package com.rcl.nextshiki.compose
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -22,28 +30,36 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.PermanentDrawerSheet
-import androidx.compose.material3.PermanentNavigationDrawer
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.arkivanov.decompose.ExperimentalDecomposeApi
-import com.arkivanov.decompose.extensions.compose.experimental.stack.ChildStack
-import com.arkivanov.decompose.extensions.compose.experimental.stack.animation.PredictiveBackParams
-import com.arkivanov.decompose.extensions.compose.experimental.stack.animation.fade
-import com.arkivanov.decompose.extensions.compose.experimental.stack.animation.plus
-import com.arkivanov.decompose.extensions.compose.experimental.stack.animation.scale
-import com.arkivanov.decompose.extensions.compose.experimental.stack.animation.stackAnimation
+import com.arkivanov.decompose.Child
+import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import com.rcl.nextshiki.SharedRes.strings.bottom_main
-import com.rcl.nextshiki.SharedRes.strings.bottom_profile
-import com.rcl.nextshiki.SharedRes.strings.bottom_search
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.bottom_main
+import com.rcl.nextshiki.bottom_profile
+import com.rcl.nextshiki.bottom_search
 import com.rcl.nextshiki.components.RootComponent
+import com.rcl.nextshiki.components.RootComponent.TopLevelChild
+import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration
+import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration
+import com.rcl.nextshiki.components.RootComponent.TopLevelType
+import com.rcl.nextshiki.components.isSectionRoot
 import com.rcl.nextshiki.compose.screens.MainNewsScreen
 import com.rcl.nextshiki.compose.screens.MainProfileScreen
 import com.rcl.nextshiki.compose.screens.MainSearchScreen
@@ -52,43 +68,57 @@ import com.rcl.nextshiki.compose.screens.ProfileHistoryScreen
 import com.rcl.nextshiki.compose.screens.SearchedElementScreen
 import com.rcl.nextshiki.compose.screens.SettingsScreen
 import dev.icerock.moko.resources.StringResource
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_account_circle
+import com.rcl.nextshiki.compose.resources.ic_account_circle_filled
+import com.rcl.nextshiki.compose.resources.ic_home
+import com.rcl.nextshiki.compose.resources.ic_home_filled
+import com.rcl.nextshiki.compose.resources.ic_search
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.vectorResource
 
 val screens = listOf(
     Routes(
-        name = bottom_main,
+        name = SharedRes.strings.bottom_main,
         configuration = RootComponent.TopLevelConfiguration.MainScreenConfiguration.MainNewsConfiguration,
-        outlinedIcon = Icons.Outlined.Home,
-        filledIcon = Icons.Filled.Home
+        outlinedIcon = Res.drawable.ic_home,
+        filledIcon = Res.drawable.ic_home_filled
     ),
     Routes(
-        name = bottom_search,
+        name = SharedRes.strings.bottom_search,
         configuration = RootComponent.TopLevelConfiguration.SearchScreenConfiguration.MainSearchConfiguration,
-        outlinedIcon = Icons.Outlined.Search,
-        filledIcon = Icons.Filled.Search
+        outlinedIcon = Res.drawable.ic_search,
+        filledIcon = Res.drawable.ic_search
     ),
     Routes(
-        name = bottom_profile,
+        name = SharedRes.strings.bottom_profile,
         configuration = RootComponent.TopLevelConfiguration.ProfileScreenConfiguration.MainProfileConfiguration,
-        outlinedIcon = Icons.Outlined.AccountCircle,
-        filledIcon = Icons.Filled.AccountCircle
+        outlinedIcon = Res.drawable.ic_account_circle,
+        filledIcon = Res.drawable.ic_account_circle_filled
     )
 )
 
 @Composable
-fun NavBar(rootComponent: RootComponent) {
+fun AdaptiveNavigation(rootComponent: RootComponent, compact: Boolean, drawer: Boolean, expanded: Boolean) {
     val stack by rootComponent.childStack.subscribeAsState()
+    val activeSection = (stack.backStack + stack.active).lastOrNull { it.configuration.isSectionRoot }
+        ?.configuration?.topLevelType ?: stack.active.configuration.topLevelType
     Scaffold(
         content = { paddings ->
-            initBox(paddings, rootComponent)
+            Row(Modifier.fillMaxSize().padding(paddings)) {
+                if (!compact) SideNavigation(rootComponent, activeSection, drawer)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    ScreenContent(stack, expanded)
+                }
+            }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.background
+            if (compact) NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
             ) {
                 screens.forEach { item ->
                     val selected =
-                        stack.active.configuration.topLevelType == item.configuration.topLevelType
+                        activeSection == item.configuration.topLevelType
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -102,12 +132,8 @@ fun NavBar(rootComponent: RootComponent) {
                         },
                         icon = {
                             Icon(
-                                imageVector = if (selected) {
-                                    item.filledIcon
-                                } else {
-                                    item.outlinedIcon
-                                },
-                                contentDescription = "Icon",
+                                imageVector = vectorResource(if (selected) item.filledIcon else item.outlinedIcon),
+                                contentDescription = null,
                             )
                         }
                     )
@@ -118,14 +144,15 @@ fun NavBar(rootComponent: RootComponent) {
 }
 
 @Composable
-fun MediumScreen(rootComponent: RootComponent) {
-    val stack by rootComponent.childStack.subscribeAsState()
-    Row(modifier = Modifier.fillMaxSize()) {
-        NavigationRail {
-            Spacer(modifier = Modifier.weight(1f))
+private fun SideNavigation(rootComponent: RootComponent, activeSection: TopLevelType, expanded: Boolean) {
+    if (!expanded) {
+        NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            header = { Spacer(Modifier.padding(top = 12.dp)) },
+        ) {
             screens.forEach { item ->
                 val selected =
-                    stack.active.configuration.topLevelType == item.configuration.topLevelType
+                    activeSection == item.configuration.topLevelType
                 NavigationRailItem(
                     selected = selected,
                     onClick = {
@@ -139,40 +166,30 @@ fun MediumScreen(rootComponent: RootComponent) {
                     },
                     icon = {
                         Icon(
-                            imageVector = if (selected) {
-                                item.filledIcon
-                            } else {
-                                item.outlinedIcon
-                            },
-                            contentDescription = "Icon",
+                            imageVector = vectorResource(if (selected) item.filledIcon else item.outlinedIcon),
+                            contentDescription = null,
                         )
                     }
                 )
             }
-            Spacer(modifier = Modifier.weight(1f))
         }
-        Scaffold { paddings ->
-            initBox(paddings, rootComponent)
-        }
-    }
-}
-
-@Composable
-fun ExpandedScreen(rootComponent: RootComponent) {
-    val stack by rootComponent.childStack.subscribeAsState()
-    PermanentNavigationDrawer(
-        modifier = Modifier.padding(start = 10.dp),
-        content = {
-            Scaffold { paddings ->
-                initBox(paddings, rootComponent)
-            }
-        },
-        drawerContent = {
-            PermanentDrawerSheet(modifier = Modifier.width(120.dp)) {
-                Spacer(modifier = Modifier.weight(1f))
+    } else {
+        Surface(
+            modifier = Modifier.width(176.dp).fillMaxHeight(),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Nextshiki",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 12.dp),
+                )
                 screens.forEach { item ->
                     val selected =
-                        stack.active.configuration.topLevelType == item.configuration.topLevelType
+                        activeSection == item.configuration.topLevelType
                     NavigationDrawerItem(
                         selected = selected,
                         onClick = {
@@ -186,84 +203,114 @@ fun ExpandedScreen(rootComponent: RootComponent) {
                         },
                         icon = {
                             Icon(
-                                imageVector = if (selected) {
-                                    item.filledIcon
-                                } else {
-                                    item.outlinedIcon
-                                },
-                                contentDescription = "Icon",
+                                imageVector = vectorResource(if (selected) item.filledIcon else item.outlinedIcon),
+                                contentDescription = null,
                             )
                         }
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
             }
         }
-    )
+    }
 }
 
-@OptIn(ExperimentalDecomposeApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-fun initBox(
-    paddings: PaddingValues,
-    rootComponent: RootComponent
+private fun ScreenContent(stack: ChildStack<TopLevelConfiguration, TopLevelChild>, expanded: Boolean) {
+    val state = rememberSaveableStateHolder()
+    val knownKeys = remember { mutableSetOf<String>() }
+    val entries = stack.backStack + stack.active
+    SideEffect {
+        val activeKeys = entries.mapTo(mutableSetOf()) { it.key }
+        (knownKeys - activeKeys).forEach(state::removeState)
+        knownKeys.clear()
+        knownKeys.addAll(activeKeys)
+    }
+    val sectionIndex = entries.indexOfLast { it.configuration.isSectionRoot }
+    val section = entries.getOrNull(sectionIndex)
+    val selection = entries.getOrNull(sectionIndex + 1)?.configuration as? SearchedElementConfiguration
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val twoPane = expanded && maxWidth >= 740.dp && section != null
+        val primary = section ?: stack.active
+        val detail = stack.active.takeUnless { it == primary }
+        val panel = detail?.let { it to (twoPane && entries.size == sectionIndex + 2) }
+        val visibility = remember { MutableTransitionState(panel != null) }
+        SideEffect { visibility.targetState = panel != null }
+        val primaryWidth = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
+        val detailWidth = if (twoPane) maxWidth - primaryWidth else maxWidth
+        // Keep the grid at a fixed width until the panel finishes sliding over it.
+        val split = twoPane && panel != null && visibility.currentState && visibility.isIdle
+        val listWidth = if (split) primaryWidth else maxWidth
+
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            if (twoPane || detail == null || !visibility.currentState) {
+                ScreenPane(
+                    child = primary,
+                    state = state,
+                    selection = selection,
+                    modifier = Modifier.align(Alignment.CenterStart).width(listWidth).fillMaxHeight(),
+                )
+            }
+            AnimatedVisibility(
+                visibleState = visibility,
+                modifier = Modifier.align(Alignment.CenterEnd).width(detailWidth).fillMaxHeight(),
+                enter = if (twoPane) {
+                    slideInHorizontally(tween(220, easing = LinearOutSlowInEasing)) { it }
+                } else EnterTransition.None,
+                exit = if (twoPane) slideOutHorizontally(tween(180)) { it } else ExitTransition.None,
+            ) {
+                var lastPanel by remember { mutableStateOf(panel) }
+                SideEffect { if (panel != null) lastPanel = panel }
+                val (entry, closePane) = panel ?: lastPanel ?: return@AnimatedVisibility
+                Surface(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxSize()) {
+                        if (twoPane) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ScreenPane(
+                            child = entry,
+                            state = state,
+                            closePane = closePane,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun ScreenPane(
+    child: Child.Created<TopLevelConfiguration, TopLevelChild>,
+    state: SaveableStateHolder,
+    modifier: Modifier,
+    selection: SearchedElementConfiguration? = null,
+    closePane: Boolean = false,
 ) {
-    Box(modifier = Modifier.padding(paddings)) {
+    Box(modifier) {
         SharedTransitionScopeProvider {
-            val stack by rootComponent.childStack.subscribeAsState()
-            ChildStack(
-                stack = stack,
-                animation = stackAnimation(
-                    animator = fade() + scale(),
-                    predictiveBackParams = {
-                        PredictiveBackParams(
-                            backHandler = rootComponent.backHandler,
-                            onBack = rootComponent::onBack,
-                        )
-                    },
-                ),
-            ) { topLevelChild ->
-                when (val instance = topLevelChild.instance) {
-                    is RootComponent.TopLevelChild.MainScreenChild.MainNewsChild -> ProvideAnimatedVisibilityScope {
-                        MainNewsScreen(
-                            instance.component
-                        )
+            AnimatedContent(
+                targetState = child,
+                contentKey = { it.key },
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = Modifier.fillMaxSize(),
+                label = "Nextshiki pane",
+            ) { entry ->
+                state.SaveableStateProvider(entry.key) {
+                    ProvideAnimatedVisibilityScope {
+                        when (val instance = entry.instance) {
+                            is TopLevelChild.MainScreenChild.MainNewsChild -> MainNewsScreen(instance.component)
+                            is TopLevelChild.MainScreenChild.NewsPageChild -> NewsPageScreen(instance.component, closePane)
+                            is TopLevelChild.SearchScreenChild.MainSearchScreenChild ->
+                                MainSearchScreen(instance.component, selection?.cardModel)
+                            is TopLevelChild.SearchScreenChild.SearchedElementChild ->
+                                SearchedElementScreen(instance.component, closePane)
+                            is TopLevelChild.ProfileScreenChild.MainProfileScreenChild -> MainProfileScreen(instance.component)
+                            is TopLevelChild.ProfileScreenChild.ProfileHistoryScreenChild -> ProfileHistoryScreen(instance.component)
+                            is TopLevelChild.ProfileScreenChild.SettingsScreenChild -> SettingsScreen(instance.component)
+                            else -> Unit
+                        }
                     }
-
-                    is RootComponent.TopLevelChild.MainScreenChild.NewsPageChild -> ProvideAnimatedVisibilityScope {
-                        NewsPageScreen(
-                            instance.component
-                        )
-                    }
-
-                    is RootComponent.TopLevelChild.SearchScreenChild.MainSearchScreenChild -> ProvideAnimatedVisibilityScope {
-                        MainSearchScreen(
-                            instance.component
-                        )
-                    }
-
-                    is RootComponent.TopLevelChild.SearchScreenChild.SearchedElementChild -> ProvideAnimatedVisibilityScope {
-                        SearchedElementScreen(
-                            instance.component
-                        )
-                    }
-
-                    is RootComponent.TopLevelChild.ProfileScreenChild.MainProfileScreenChild ->
-                        MainProfileScreen(
-                            instance.component
-                        )
-
-                    is RootComponent.TopLevelChild.ProfileScreenChild.ProfileHistoryScreenChild ->
-                        ProfileHistoryScreen(
-                            instance.component
-                        )
-
-                    is RootComponent.TopLevelChild.ProfileScreenChild.SettingsScreenChild ->
-                        SettingsScreen(
-                            instance.component
-                        )
-
-                    else -> {}
                 }
             }
         }
@@ -273,6 +320,6 @@ fun initBox(
 data class Routes(
     val name: StringResource,
     val configuration: RootComponent.TopLevelConfiguration,
-    val outlinedIcon: ImageVector,
-    val filledIcon: ImageVector,
+    val outlinedIcon: DrawableResource,
+    val filledIcon: DrawableResource,
 )

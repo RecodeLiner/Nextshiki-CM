@@ -1,11 +1,8 @@
 package com.rcl.nextshiki.components.profilecomponent.mainprofile
 
 import com.arkivanov.decompose.ComponentContext
-import com.arkivanov.decompose.router.stack.StackNavigation
-import com.arkivanov.decompose.router.stack.bringToFront
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
-import com.arkivanov.essenty.lifecycle.doOnResume
 import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.ProfileScreenConfiguration.ProfileHistoryConfiguration
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.ProfileScreenConfiguration.SettingsProfileConfiguration
@@ -16,32 +13,27 @@ import com.rcl.nextshiki.di.language.LanguageModule
 import com.rcl.nextshiki.di.language.LanguageRepo
 import com.rcl.nextshiki.di.settings.ISettingsRepo
 import com.rcl.nextshiki.di.settings.SettingsModuleObject
-import com.rcl.nextshiki.models.currentuser.CurrUserModel
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
 import com.rcl.nextshiki.models.searchobject.SearchType
 import com.rcl.nextshiki.models.searchobject.users.UserObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class MainProfileComponent(
-    private val navigator: StackNavigation<RootComponent.TopLevelConfiguration>,
+    private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit,
     private val context: ComponentContext,
 ) : ComponentContext by context {
 
     val vm = instanceKeeper.getOrCreate { MainProfileViewModel() }
 
-    init {
-        lifecycle.doOnResume {
-            vm.onResume()
-        }
-    }
-
     class MainProfileViewModel : InstanceKeeper.Instance {
         private val coroutine = CoroutineScope(Dispatchers.Main)
-        private val baseAuthedObject = MutableStateFlow(CurrUserModel())
         val language: LanguageRepo = LanguageModule.langRepo
         val settings: ISettingsRepo = SettingsModuleObject.settingsImpl
         val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
@@ -49,38 +41,32 @@ class MainProfileComponent(
         val id = MutableStateFlow(0)
         val mainAuthedObject = MutableStateFlow(UserObject())
 
-        private suspend fun getUser() {
-            val currUser = ktorRepository.getCurrentUser()
-            val locale = language.getCurrentCode()
-            if (currUser != null) {
-                settings.addValue(key = "id", value = currUser.id.toString())
-                baseAuthedObject.update { currUser }
-                val friendList = ktorRepository.getFriendList(id.value, locale = locale)
-                val mainObj =
-                    ktorRepository.getUserById(
-                        id = baseAuthedObject.value.id.toString(),
-                        isNickname = false,
-                        locale = locale
-                    )
-                        .copy(friendsList = friendList)
-                mainAuthedObject.update {
-                    mainObj
+        init {
+            coroutine.launch {
+                RepositoryModule.authenticationToken.collectLatest { token ->
+                    if (token == null) {
+                        clearProfile()
+                    } else {
+                        try {
+                            loadUser()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            clearProfile()
+                        }
+                    }
                 }
             }
         }
 
-        fun updateAuthState(state: Boolean) {
-            if (state) {
-                coroutine.launch {
-                    val currUser = ktorRepository.getCurrentUser()
-                    if (currUser != null) {
-                        getUser()
-                        isAuth.update { state }
-                    }
-                }
-            } else {
-                isAuth.update { state }
-            }
+        private suspend fun loadUser() {
+            val userId = ktorRepository.getCurrentUser()?.id ?: return
+            val locale = language.getCurrentCode()
+            settings.setValues("id" to userId.toString())
+            id.value = userId
+            val user = ktorRepository.getUserById(userId.toString(), isNickname = false, locale = locale)
+            mainAuthedObject.value = user.copy(friendsList = ktorRepository.getFriendList(userId, locale = locale))
+            isAuth.value = true
         }
 
         fun addToFriends(isFriends: Boolean) {
@@ -98,40 +84,35 @@ class MainProfileComponent(
         }
 
         fun logout() {
-            isAuth.update { false }
-            mainAuthedObject.update { UserObject() }
-            settings.removeValue("id")
-            settings.removeValue("refCode")
-            settings.removeValue("authCode")
-            settings.removeValue("langCode")
+            val token = RepositoryModule.token
+            RepositoryModule.scope = null
+            RepositoryModule.token = null
+            clearProfile()
             coroutine.launch {
-                ktorRepository.signOut()
-            }
-        }
-
-        fun onResume() {
-            if (!isAuth.value) {
-                isAuth.update {
-                    settings.getValue("id")?.toIntOrNull() != null && !settings.getValue("id")
-                        .isNullOrEmpty()
-                }
-                if (isAuth.value) {
-                    id.value = settings.getValue("id")?.toInt()!!
-                    coroutine.launch {
-                        val currUser = ktorRepository.getCurrentUser()
-                        if (currUser == null) {
-                            logout()
-                        } else {
-                            getUser()
-                        }
+                settings.setValues("id" to null, "refCode" to null, "authCode" to null)
+                if (token != null) {
+                    try {
+                        ktorRepository.signOut(token)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Local sign-out also works offline.
                     }
                 }
             }
         }
+
+        private fun clearProfile() {
+            isAuth.value = false
+            id.value = 0
+            mainAuthedObject.value = UserObject()
+        }
+
+        override fun onDestroy() = coroutine.cancel()
     }
 
     fun navigateToContent(searchCardModel: SearchCardModel, contentType: SearchType) {
-        navigator.bringToFront(
+        openDetail(
             SearchedElementConfiguration(
                 cardModel = searchCardModel,
                 contentType = contentType
@@ -140,10 +121,10 @@ class MainProfileComponent(
     }
 
     fun navigateToSettings() {
-        navigator.bringToFront(SettingsProfileConfiguration)
+        openDetail(SettingsProfileConfiguration)
     }
 
     fun navigateToHistory() {
-        navigator.bringToFront(ProfileHistoryConfiguration)
+        openDetail(ProfileHistoryConfiguration)
     }
 }

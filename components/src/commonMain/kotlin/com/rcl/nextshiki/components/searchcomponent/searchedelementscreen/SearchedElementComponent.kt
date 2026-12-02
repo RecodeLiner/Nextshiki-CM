@@ -2,9 +2,6 @@ package com.rcl.nextshiki.components.searchcomponent.searchedelementscreen
 
 import Nextshiki.resources.BuildConfig
 import com.arkivanov.decompose.ComponentContext
-import com.arkivanov.decompose.router.stack.StackNavigation
-import com.arkivanov.decompose.router.stack.bringToFront
-import com.arkivanov.decompose.router.stack.pop
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
 import com.arkivanov.essenty.lifecycle.doOnCreate
@@ -15,31 +12,45 @@ import com.rcl.nextshiki.di.KtorRepository
 import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.di.language.LanguageModule
 import com.rcl.nextshiki.di.language.LanguageRepo
+import com.rcl.nextshiki.models.franchise.FranchiseModel
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
+import com.rcl.nextshiki.models.searchobject.RolesClass
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
 import com.rcl.nextshiki.models.searchobject.SearchType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class TitleLoadState { Loading, Ready, Failed }
 
 class SearchedElementComponent(
     cardModel: SearchCardModel,
     contentType: SearchType,
     context: ComponentContext,
-    private val navigator: StackNavigation<RootComponent.TopLevelConfiguration>,
+    private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit,
+    private val goBack: () -> Unit,
 ) : ComponentContext by context {
 
     val vm = instanceKeeper.getOrCreate { SearchedElementViewModel(cardModel, contentType) }
 
     fun popBack() {
-        navigator.pop()
+        goBack()
     }
 
     fun navigateTo(model: SearchCardModel, contentType: SearchType) {
-        navigator.bringToFront(
+        openDetail(
             SearchedElementConfiguration(
                 cardModel = model,
                 contentType = contentType
@@ -51,87 +62,81 @@ class SearchedElementComponent(
         private val cardModel: SearchCardModel,
         val contentType: SearchType
     ) : InstanceKeeper.Instance, IWebUri {
-        private val networkScope = CoroutineScope(Dispatchers.IO)
+        private val networkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
+        private val content = MutableStateFlow<CommonSearchInterface>(cardModel)
+        private val status = MutableStateFlow(TitleLoadState.Loading)
         val languageRepo: LanguageRepo = LanguageModule.langRepo
-        val searchedElement = MutableStateFlow<CommonSearchInterface>(cardModel)
+        val searchedElement = content.asStateFlow()
+        val loadState = status.asStateFlow()
+
+        private val retries = MutableStateFlow(0)
+        private var loadJob: Job? = null
 
         fun onCreate() {
-            networkScope.launch {
-                val locale = languageRepo.getCurrentCode()
-                val content: CommonSearchInterface
-                when (contentType) {
-                    SearchType.Anime -> {
-                        val rolesList =
-                            ktorRepository.getRolesById(
-                                cardModel.id.toString(),
-                                contentType = SearchType.Anime.apiPath
-                            )
-                        val franchiseModel =
-                            ktorRepository.getFranchise(cardModel.id.toString(), SearchType.Anime)
-                        content = ktorRepository.getAnimeById(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                            .copy(
-                                rolesList = rolesList,
-                                franchiseModel = franchiseModel
-                            ) as CommonSearchInterface
-                    }
-
-                    SearchType.Manga -> {
-                        val rolesList =
-                            ktorRepository.getRolesById(
-                                cardModel.id.toString(),
-                                contentType = SearchType.Manga.apiPath
-                            )
-                        val franchiseModel =
-                            ktorRepository.getFranchise(cardModel.id.toString(), SearchType.Manga)
-                        content = ktorRepository.getMangaById(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                            .copy(rolesList = rolesList, franchiseModel = franchiseModel)
-                    }
-
-                    SearchType.Ranobe -> {
-                        val rolesList =
-                            ktorRepository.getRolesById(
-                                cardModel.id.toString(),
-                                contentType = SearchType.Ranobe.apiPath
-                            )
-                        val franchiseModel =
-                            ktorRepository.getFranchise(cardModel.id.toString(), SearchType.Ranobe)
-                        content = ktorRepository.getRanobeById(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                            .copy(rolesList = rolesList, franchiseModel = franchiseModel)
-                    }
-
-                    SearchType.People -> {
-                        content = ktorRepository.getPeopleById(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                    }
-
-                    SearchType.Users -> {
-                        content = ktorRepository.getUserById(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                    }
-
-                    SearchType.Characters -> {
-                        content = ktorRepository.getCharacter(
-                            cardModel.id.toString(),
-                            locale = locale
-                        )
-                    }
+            if (loadJob != null) return
+            loadJob = networkScope.launch {
+                combine(languageRepo.localeVar, retries) { locale, _ -> locale }.collectLatest { locale ->
+                    load(locale)
                 }
-                searchedElement.update { content }
             }
+        }
+
+        fun retry() {
+            if (status.compareAndSet(TitleLoadState.Failed, TitleLoadState.Loading)) retries.update { it + 1 }
+        }
+
+        override fun onDestroy() { networkScope.cancel() }
+
+        private suspend fun load(locale: String) {
+            status.value = TitleLoadState.Loading
+            val id = cardModel.id.toString()
+            try {
+                when (contentType) {
+                    SearchType.Anime -> loadMedia(locale, { ktorRepository.getAnimeById(id, locale) }) { title, roles, franchise ->
+                        title.copy(rolesList = roles, franchiseModel = franchise)
+                    }
+                    SearchType.Manga -> loadMedia(locale, { ktorRepository.getMangaById(id, locale) }) { title, roles, franchise ->
+                        title.copy(rolesList = roles, franchiseModel = franchise)
+                    }
+                    SearchType.Ranobe -> loadMedia(locale, { ktorRepository.getRanobeById(id, locale) }) { title, roles, franchise ->
+                        title.copy(rolesList = roles, franchiseModel = franchise)
+                    }
+                    SearchType.People -> publish(ktorRepository.getPeopleById(id, locale))
+                    SearchType.Users -> publish(ktorRepository.getUserById(id, isNickname = false, locale = locale))
+                    SearchType.Characters -> publish(ktorRepository.getCharacter(id, locale))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status.value = TitleLoadState.Failed
+            }
+        }
+
+        private suspend fun <T : CommonSearchInterface> loadMedia(
+            locale: String,
+            fetch: suspend () -> T,
+            enrich: (T, List<RolesClass>, FranchiseModel?) -> T,
+        ) = coroutineScope {
+            val id = cardModel.id.toString()
+            val roles = async { optional { ktorRepository.getRolesById(id, contentType.apiPath, locale) }.orEmpty() }
+            val franchise = async { optional { ktorRepository.getFranchise(id, contentType) } }
+            val title = fetch()
+            publish(title)
+            content.value = enrich(title, roles.await(), franchise.await())
+        }
+
+        private fun publish(title: CommonSearchInterface) {
+            content.value = title
+            status.value = TitleLoadState.Ready
+        }
+
+        private suspend fun <T> optional(fetch: suspend () -> T): T? = try {
+            fetch()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
         override val currentLink =
             MutableStateFlow("${BuildConfig.DOMAIN}/${contentType.apiPath}/${cardModel.id}")

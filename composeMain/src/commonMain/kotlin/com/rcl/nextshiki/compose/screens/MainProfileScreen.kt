@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,18 +19,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import com.rcl.nextshiki.SharedRes.strings.copy_id
-import com.rcl.nextshiki.SharedRes.strings.copy_link
-import com.rcl.nextshiki.SharedRes.strings.logout
-import com.rcl.nextshiki.SharedRes.strings.open_link_in_browser
-import com.rcl.nextshiki.SharedRes.strings.settings
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.copy_id
+import com.rcl.nextshiki.copy_link
+import com.rcl.nextshiki.logout
+import com.rcl.nextshiki.open_link_in_browser
+import com.rcl.nextshiki.settings
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
 import com.rcl.nextshiki.compose.screens.content.ProfileObject
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_history
+import com.rcl.nextshiki.compose.resources.ic_menu
+import com.rcl.nextshiki.di.clipboard.ClipboardImpl
+import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,13 +91,13 @@ private fun ActionBlock(
 ) {
     if (isAuth) {
         IconButton(onClick = { navigateToHistory() }) {
-            Icon(Icons.Default.History, "History navigate icon")
+            Icon(vectorResource(Res.drawable.ic_history), "History navigate icon")
         }
     }
     Column {
         var expanded by remember { mutableStateOf(false) }
         IconButton(onClick = { expanded = !expanded }) {
-            Icon(Icons.Default.Menu, "Open dropdownMenu")
+            Icon(vectorResource(Res.drawable.ic_menu), "Open dropdownMenu")
         }
 
         DropdownMenu(
@@ -117,7 +118,7 @@ private fun ActionBlock(
                 expanded = false
             }, text = {
                 Text(
-                    stringResource(settings)
+                    stringResource(SharedRes.strings.settings)
                 )
             })
             if (isAuth) {
@@ -126,7 +127,7 @@ private fun ActionBlock(
                     expanded = false
                 }, text = {
                     Text(
-                        stringResource(logout)
+                        stringResource(SharedRes.strings.logout)
                     )
                 })
             }
@@ -146,28 +147,28 @@ private fun AuthedBlock(
         expandedChange(false)
     }, text = {
         Text(
-            stringResource(open_link_in_browser)
+            stringResource(SharedRes.strings.open_link_in_browser)
         )
     })
-    val copyManager = LocalClipboardManager.current
+    val clipboard = remember { ClipboardImpl() }
     DropdownMenuItem(onClick = {
-        copyManager.setText(AnnotatedString(text = url))
+        clipboard.copyToClipboard(url)
         expandedChange(false)
     },
         text = {
             Text(
-                stringResource(copy_link)
+                stringResource(SharedRes.strings.copy_link)
             )
         })
-    id?.let {
+    id?.let { profileId ->
         DropdownMenuItem(
             onClick = {
-                copyManager.setText(AnnotatedString(text = id.toString()))
+                clipboard.copyToClipboard(profileId.toString())
                 expandedChange(false)
             },
             text = {
                 Text(
-                    stringResource(copy_id)
+                    stringResource(SharedRes.strings.copy_id)
                 )
             }
         )

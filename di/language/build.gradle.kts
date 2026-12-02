@@ -10,13 +10,7 @@ kotlin {
     }
 
     sourceSets {
-        val jvmAndAndroidMain by creating {
-            dependsOn(commonMain.get())
-        }
-        androidMain.get().dependsOn(jvmAndAndroidMain)
-        jvmMain.get().dependsOn(jvmAndAndroidMain)
         commonMain.dependencies {
-            implementation(project(":di:settings"))
             implementation(libs.kotlinx.coroutines.core)
         }
     }
