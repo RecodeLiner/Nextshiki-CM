@@ -1,6 +1,12 @@
+@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+
 plugins {
     alias(libs.plugins.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.kotlinx.serialization)
 }
 
 kotlin {
@@ -9,20 +15,27 @@ kotlin {
         namespace = "com.rcl.nextshiki.di.repository"
     }
 
-    sourceSets {
-        val jvmAndAndroidMain by creating {
-            dependsOn(commonMain.get())
+    applyDefaultHierarchyTemplate {
+        common {
+            group("jvmAndAndroid") {
+                withJvm()
+                withCompilations { it.target.platformType == KotlinPlatformType.androidJvm }
+            }
         }
-        androidMain.get().dependsOn(jvmAndAndroidMain)
-        jvmMain.get().dependsOn(jvmAndAndroidMain)
+    }
+
+    sourceSets {
         commonMain.dependencies {
             implementation(project(":resources"))
             implementation(project(":models"))
             implementation(project(":utils"))
             implementation(libs.bundles.ktor)
+            implementation(libs.kotlinx.serialization.json)
         }
-        jvmAndAndroidMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
+        matching { it.name == "jvmAndAndroidMain" }.configureEach {
+            dependencies {
+                implementation(libs.ktor.client.okhttp)
+            }
         }
     }
 }

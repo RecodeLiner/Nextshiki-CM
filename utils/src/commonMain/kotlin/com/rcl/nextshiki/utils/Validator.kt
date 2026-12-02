@@ -17,19 +17,9 @@ fun extractLink(link: String?, domain: String): String? {
 
 
 fun getValidImageUrl(image: Image, domain: String): String? {
-    return when {
-        image.original != null -> {
-            getValidUrlByLink(image.original!!, domain)
-        }
-
-        image.x160 != null -> {
-            getValidUrlByLink(image.x160!!, domain)
-        }
-
-        else -> {
-            null
-        }
-    }
+    return listOfNotNull(image.original, image.x160)
+        .firstOrNull { it.isNotBlank() && !it.substringBefore('?').contains("/assets/globals/missing_") }
+        ?.let { getValidUrlByLink(it, domain) }
 }
 
 fun getValidUrlByLink(string: String, domain: String): String {
