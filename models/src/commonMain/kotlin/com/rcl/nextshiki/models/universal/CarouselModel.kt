@@ -1,6 +1,6 @@
 package com.rcl.nextshiki.models.universal
 
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 

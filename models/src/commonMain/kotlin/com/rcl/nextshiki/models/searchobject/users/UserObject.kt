@@ -2,7 +2,7 @@ package com.rcl.nextshiki.models.searchobject.users
 
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
 import com.rcl.nextshiki.models.searchobject.ISearchDescriptions
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.topics.User
 import com.rcl.nextshiki.models.universal.Image
 import kotlinx.serialization.SerialName

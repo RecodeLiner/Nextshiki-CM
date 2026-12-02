@@ -11,7 +11,7 @@ import com.rcl.nextshiki.models.searchobject.ISearchStatus
 import com.rcl.nextshiki.models.searchobject.Publishers
 import com.rcl.nextshiki.models.searchobject.RatesScoresStats
 import com.rcl.nextshiki.models.searchobject.RolesClass
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.UserRate
 import com.rcl.nextshiki.models.universal.Image
 import kotlinx.serialization.SerialName

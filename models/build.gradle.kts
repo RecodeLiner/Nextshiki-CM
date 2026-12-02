@@ -12,8 +12,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(project(":resources"))
-            implementation(libs.moko.base)
+            api(project(":domain"))
             implementation(libs.kotlinx.serialization.json)
         }
     }

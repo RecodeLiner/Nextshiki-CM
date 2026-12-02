@@ -1,12 +1,10 @@
 package com.rcl.nextshiki.compose.screens
 
-import Nextshiki.resources.BuildConfig
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -93,27 +91,26 @@ import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.bottom_search
 import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.GenreCatalog
 import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.MainSearchComponent
-import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.SearchCriteria
-import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.supportsGenreFilters
+import com.rcl.nextshiki.compose.labelResource
 import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.getLangRes
 import com.rcl.nextshiki.compose.withLocalSharedTransition
-import com.rcl.nextshiki.models.genres.ETriState
-import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.GenreFilter
+import com.rcl.nextshiki.domain.search.SearchHit
+import com.rcl.nextshiki.domain.search.SearchQuery
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.score_in_object
 import com.rcl.nextshiki.search_apply
 import com.rcl.nextshiki.search_cancel
 import com.rcl.nextshiki.search_clear
 import com.rcl.nextshiki.search_example
-import com.rcl.nextshiki.search_exclude
 import com.rcl.nextshiki.search_filter
 import com.rcl.nextshiki.search_include
+import com.rcl.nextshiki.search_exclude
 import com.rcl.nextshiki.search_load_error
 import com.rcl.nextshiki.search_no_results
 import com.rcl.nextshiki.search_retry
 import com.rcl.nextshiki.text_empty
-import com.rcl.nextshiki.utils.getValidImageUrl
 import com.rcl.nextshiki.compose.stringResource
 import com.rcl.nextshiki.compose.resources.Res
 import com.rcl.nextshiki.compose.resources.ic_check
@@ -128,8 +125,9 @@ import org.jetbrains.compose.resources.vectorResource
 @Composable
 fun MainSearchScreen(
     component: MainSearchComponent,
-    selection: SearchCardModel? = null,
+    selection: Pair<SearchType, Int>? = null,
     referenceWidth: Dp? = null,
+
 ) {
     val vm = component.vm
     val language by vm.languageRepo.localeVar.collectAsState()
@@ -188,7 +186,7 @@ fun MainSearchScreen(
                         FilterChip(
                             selected = currentType == type,
                             onClick = { vm.updateType(type) },
-                            label = { Text(stringResource(type.stringResource)) },
+                            label = { Text(stringResource(type.labelResource)) },
                             leadingIcon = if (currentType == type) {
                                 { Icon(vectorResource(Res.drawable.ic_check), null, Modifier.size(16.dp)) }
                             } else null,
@@ -201,7 +199,8 @@ fun MainSearchScreen(
                 SearchResults(
                     criteria, list, language, availableWidth, fullWidth, gutter, gap, roomyCards,
                     selection = selection,
-                    onOpen = { item -> component.navigateToSearchedObject(item, item.searchType) },
+                    onOpen = component::navigateToSearchedObject,
+
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -251,16 +250,17 @@ private fun SearchInput(vm: MainSearchComponent.MainSearchViewModel, modifier: M
 
 @Composable
 private fun SearchResults(
-    criteria: SearchCriteria,
-    results: LazyPagingItems<SearchCardModel>,
+    criteria: SearchQuery,
+    results: LazyPagingItems<SearchHit>,
     language: String,
     availableWidth: Dp,
     referenceWidth: Dp,
     gutter: Dp,
     gap: Dp,
     roomy: Boolean,
-    selection: SearchCardModel?,
-    onOpen: (SearchCardModel) -> Unit,
+    selection: Pair<SearchType, Int>?,
+    onOpen: (SearchHit) -> Unit,
+
     modifier: Modifier = Modifier,
 ) {
     val refresh = results.loadState.refresh
@@ -345,11 +345,11 @@ private fun SearchResults(
                 }
                 items(count, key = { index ->
                     val item = snapshot[index]
-                    "${item?.searchType}:${item?.id}:$index"
+                    "${item?.type}:${item?.id}:$index"
                 }, contentType = { "result" }) { index ->
                     val item = snapshot[index]
                     if (item != null) {
-                        val isSelected = selection != null && selection.id == item.id && selection.searchType == item.searchType
+                        val isSelected = selection?.first == item.type && selection.second == item.id
                         ResultCard(item, language, roomy, isSelected) { onOpen(item) }
                     }
                 }
@@ -425,17 +425,17 @@ private fun ResultPlaceholder(ratio: Float, roomy: Boolean, shimmer: State<Float
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ResultCard(
-    item: SearchCardModel,
+    item: SearchHit,
     language: String,
     roomy: Boolean,
     isSelected: Boolean,
     onOpen: () -> Unit,
 ) {
-    val url = remember(item.image) { getValidImageUrl(item.image, BuildConfig.DOMAIN) }
-    val english = item.english.orEmpty().ifBlank { item.russian.orEmpty() }
-    val name = getLangRes(language, english = english, russian = item.russian.orEmpty().ifBlank { english })
+    val url = item.posterUrl
+    val english = item.name.orEmpty().ifBlank { item.russianName.orEmpty() }
+    val name = getLangRes(language, english = english, russian = item.russianName.orEmpty().ifBlank { english })
     val colors = MaterialTheme.colorScheme
-    val ratio = if (item.searchType.supportsGenreFilters) 0.75f else 1f
+    val ratio = if (item.type.supportsGenreFilters) 0.75f else 1f
     Card(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().semantics { selected = isSelected },
@@ -459,7 +459,7 @@ private fun ResultCard(
                     AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 val score = item.score?.takeIf { it.toDoubleOrNull()?.let { value -> value > 0 && value <= 10 } == true }
-                if (score != null && item.searchType.supportsGenreFilters) {
+                if (score != null && item.type.supportsGenreFilters) {
                     val scoreLabel = stringResource(SharedRes.strings.score_in_object)
                     Surface(
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
@@ -498,11 +498,11 @@ private fun ResultCard(
 private fun GenreDialog(
     genres: GenreCatalog,
     type: SearchType,
-    selection: Map<Int, ETriState>,
+    selection: Map<Int, GenreFilter>,
     language: String,
     retry: () -> Unit,
     dismiss: () -> Unit,
-    apply: (Map<Int, ETriState>) -> Unit,
+    apply: (Map<Int, GenreFilter>) -> Unit,
 ) {
     var draft by remember(type, selection) { mutableStateOf(selection) }
     Dialog(onDismissRequest = dismiss) {
@@ -522,20 +522,16 @@ private fun GenreDialog(
                     GenreCatalog.Failed -> SearchMessage(stringResource(SharedRes.strings.search_load_error), retry)
                     is GenreCatalog.Ready -> {
                         val choices = remember(genres, type) {
-                            val expected = if (type == SearchType.Anime) "anime" else "manga"
-                            genres.items.filter { genre ->
-                                val kind = (genre.entryType ?: genre.kind)?.lowercase()
-                                kind != "anime" && kind != "manga" || kind == expected
-                            }
+                            genres.items.filter { it.appliesTo(type) }
                         }
                         if (choices.isEmpty()) SearchMessage(stringResource(SharedRes.strings.search_no_results))
                         else LazyColumn(Modifier.heightIn(max = 440.dp).weight(1f, fill = false)) {
-                            items(choices, key = { requireNotNull(it.id) }) { genre ->
-                                val id = requireNotNull(genre.id)
-                                val name = genre.name ?: genre.russian.orEmpty()
+                            items(choices, key = { it.id }) { genre ->
+                                val id = genre.id
+                                val name = genre.name ?: genre.russianName.orEmpty()
                                 GenreChoice(
-                                    getLangRes(language, russian = genre.russian ?: name, english = name),
-                                    draft[id] ?: ETriState.NONE,
+                                    getLangRes(language, russian = genre.russianName ?: name, english = name),
+                                    draft[id],
                                 ) { state -> draft = if (draft[id] == state) draft - id else draft + (id to state) }
                             }
                         }
@@ -559,18 +555,18 @@ private fun GenreDialog(
 }
 
 @Composable
-private fun GenreChoice(name: String, state: ETriState, change: (ETriState) -> Unit) {
+private fun GenreChoice(name: String, state: GenreFilter?, change: (GenreFilter) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(name, style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
-                selected = state == ETriState.ON,
-                onClick = { change(ETriState.ON) },
+                selected = state == GenreFilter.Include,
+                onClick = { change(GenreFilter.Include) },
                 label = { Text(stringResource(SharedRes.strings.search_include)) },
             )
             FilterChip(
-                selected = state == ETriState.OFF,
-                onClick = { change(ETriState.OFF) },
+                selected = state == GenreFilter.Exclude,
+                onClick = { change(GenreFilter.Exclude) },
                 label = { Text(stringResource(SharedRes.strings.search_exclude)) },
             )
         }

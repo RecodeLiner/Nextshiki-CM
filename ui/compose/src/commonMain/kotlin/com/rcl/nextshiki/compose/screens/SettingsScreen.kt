@@ -24,7 +24,6 @@ import com.rcl.nextshiki.settings
 import com.rcl.nextshiki.settings_copy_theme
 import com.rcl.nextshiki.settings_copy_token
 import com.rcl.nextshiki.components.profilecomponent.settings.SettingsComponent
-import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.compose.stringResource
 import com.rcl.nextshiki.compose.resources.Res
 import com.rcl.nextshiki.compose.resources.ic_arrow_back
@@ -33,7 +32,6 @@ import org.jetbrains.compose.resources.vectorResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(settingsComponent: SettingsComponent) {
-    val vm = settingsComponent.vm
     val colorScheme = MaterialTheme.colorScheme
 
     Scaffold(
@@ -61,14 +59,14 @@ fun SettingsScreen(settingsComponent: SettingsComponent) {
             ) {
                 item("copyThemeButton") {
                     Button(onClick = {
-                        copyTheme(colorScheme, vm::copyToClipboard)
+                        copyTheme(colorScheme, settingsComponent::copyToClipboard)
                     }) {
                         Text(stringResource(SharedRes.strings.settings_copy_theme))
                     }
                 }
                 item("copyToken") {
                     Button(onClick = {
-                        RepositoryModule.token?.let { vm.copyToClipboard(it) }
+                        settingsComponent.copyTokenToClipboard()
                     }) {
                         Text(stringResource(SharedRes.strings.settings_copy_token))
                     }

@@ -335,7 +335,11 @@ private fun ScreenPane(
                             is TopLevelChild.MainScreenChild.MainNewsChild -> MainNewsScreen(instance.component)
                             is TopLevelChild.MainScreenChild.NewsPageChild -> NewsPageScreen(instance.component, closePane)
                             is TopLevelChild.SearchScreenChild.MainSearchScreenChild ->
-                                MainSearchScreen(instance.component, selection?.cardModel, searchReferenceWidth)
+                                MainSearchScreen(
+                                    component = instance.component,
+                                    selection = selection?.let { it.contentType to it.cardModel.id },
+                                    referenceWidth = searchReferenceWidth,
+                                )
                             is TopLevelChild.SearchScreenChild.SearchedElementChild ->
                                 SearchedElementScreen(instance.component, closePane)
                             is TopLevelChild.ProfileScreenChild.MainProfileScreenChild -> MainProfileScreen(instance.component)

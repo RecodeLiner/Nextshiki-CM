@@ -53,8 +53,8 @@ import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
 import com.rcl.nextshiki.compose.withLocalSharedTransition
 import com.rcl.nextshiki.main_news
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
-import com.rcl.nextshiki.models.topics.HotTopics
+import com.rcl.nextshiki.domain.search.SearchType
+import com.rcl.nextshiki.domain.news.NewsArticle
 import com.rcl.nextshiki.home_calendar_close
 import com.rcl.nextshiki.news_back
 import com.rcl.nextshiki.news_linked
@@ -70,8 +70,8 @@ import org.jetbrains.compose.resources.vectorResource
 @Composable
 fun NewsPageScreen(component: NewsPageComponent, closePane: Boolean = false) {
     val topic = component.topic
-    val cover = remember(topic.htmlFooter) { extractLink(topic.htmlFooter, BuildConfig.DOMAIN) }
-    val related = topic.linked?.name
+    val cover = remember(topic.coverHtml) { extractLink(topic.coverHtml, BuildConfig.DOMAIN) }
+    val related = topic.relatedTitle
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollState = rememberScrollState()
 
@@ -148,11 +148,11 @@ fun NewsPageScreen(component: NewsPageComponent, closePane: Boolean = false) {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun ArticleHeading(topic: HotTopics, wide: Boolean) {
+private fun ArticleHeading(topic: NewsArticle, wide: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         withLocalSharedTransition {
             Text(
-                text = topic.topicTitle ?: stringResource(SharedRes.strings.main_news),
+                text = topic.title ?: stringResource(SharedRes.strings.main_news),
                 style = if (wide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.semantics { heading() }.sharedBounds(
                     rememberSharedContentState("${topic.id} news title"),
@@ -160,11 +160,11 @@ private fun ArticleHeading(topic: HotTopics, wide: Boolean) {
                 ),
             )
         }
-        val author = topic.user?.nickname
+        val author = topic.authorName
         val date = topic.createdAt?.substringBefore('T')
         if (author != null || date != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                topic.user?.image?.x160?.let { avatar ->
+                topic.authorAvatarUrl?.let { avatar ->
                     AsyncImage(
                         model = avatar,
                         contentDescription = null,

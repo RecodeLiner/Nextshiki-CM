@@ -4,7 +4,7 @@ import com.rcl.nextshiki.models.searchobject.CharAnimes
 import com.rcl.nextshiki.models.searchobject.CharMangas
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
 import com.rcl.nextshiki.models.searchobject.ISearchDescriptions
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.Seyu
 import com.rcl.nextshiki.models.universal.Image
 import kotlinx.serialization.SerialName

@@ -19,6 +19,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.rcl.nextshiki.SharedRes
 import com.rcl.nextshiki.components.searchcomponent.searchedelementscreen.SearchedElementComponent
+import com.rcl.nextshiki.compose.labelResource
 import com.rcl.nextshiki.compose.screens.content.SearchedContentCommon
 import com.rcl.nextshiki.home_calendar_close
 import com.rcl.nextshiki.news_back
@@ -44,7 +45,7 @@ fun SearchedElementScreen(component: SearchedElementComponent, closePane: Boolea
             contentWindowInsets = WindowInsets(0),
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(vm.contentType.stringResource)) },
+                    title = { Text(stringResource(vm.contentType.labelResource)) },
                     navigationIcon = {
                         IconButton(
                             onClick = component::popBack,

@@ -1,7 +1,6 @@
 package com.rcl.nextshiki.compose.screens
 
 import Nextshiki.resources.BuildConfig.CLIENT_ID_DESK
-import Nextshiki.resources.BuildConfig.CLIENT_SECRET_DESK
 import Nextshiki.resources.BuildConfig.DOMAIN
 import Nextshiki.resources.BuildConfig.REDIRECT_URI_DESK
 import Nextshiki.resources.BuildConfig.SCOPE_DESK
@@ -27,17 +26,12 @@ import com.rcl.nextshiki.login
 import com.rcl.nextshiki.login_in_browser
 import com.rcl.nextshiki.not_logged_in
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
-import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
-import com.rcl.nextshiki.di.settings.ISettingsRepo
-import com.rcl.nextshiki.di.settings.SettingsStorageException
 import com.rcl.nextshiki.compose.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
-    val ktorRepository = viewModel.ktorRepository
     val linkHandler = LocalUriHandler.current
     var isError by mutableStateOf(false)
     var enteredText by remember { mutableStateOf("") }
@@ -79,8 +73,7 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
             DesktopLoginButton(
                 code = enteredText,
                 errorUpdate = { isError = it },
-                repo = ktorRepository,
-                settings = viewModel.settings,
+                signIn = viewModel::signIn,
             )
         }
     }
@@ -89,8 +82,7 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
 @Composable
 private fun DesktopLoginButton(
     errorUpdate: (Boolean) -> Unit,
-    repo: KtorRepository,
-    settings: ISettingsRepo,
+    signIn: suspend (String) -> Boolean,
     code: String
 ) {
     val coroutine = rememberCoroutineScope()
@@ -98,22 +90,7 @@ private fun DesktopLoginButton(
         modifier = Modifier.padding(top = 10.dp),
         onClick = {
             coroutine.launch {
-                val token = repo.getToken(
-                    isFirst = true,
-                    code = code,
-                    clientID = CLIENT_ID_DESK,
-                    clientSecret = CLIENT_SECRET_DESK,
-                    redirectUri = REDIRECT_URI_DESK
-                )
-                if (token.error == null && token.accessToken != null) {
-                    try {
-                        settings.setValues("authCode" to code, "refCode" to token.refreshToken)
-                    } catch (_: SettingsStorageException) {
-                        System.getLogger("Nextshiki").log(System.Logger.Level.WARNING, "Could not save the Shikimori session")
-                    }
-                    RepositoryModule.scope = token.scope
-                    RepositoryModule.token = token.accessToken
-                } else {
+                if (!signIn(code)) {
                     errorUpdate(true)
                     delay(1500)
                     errorUpdate(false)

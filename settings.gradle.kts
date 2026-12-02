@@ -16,16 +16,17 @@ dependencyResolutionManagement {
     }
 }
 
+include(":app:android")
 include(":app:desktop")
+include(":app:graph")
 include(":ui:compose")
 include(":presentation")
 include(":data:shikimori")
 include(":data:settings")
-include(":core:security")
+include(":domain")
 include(":core:clipboard")
-include(":data:paging")
 include(":core:locale")
+include(":core:security")
 include(":utils")
 include(":resources")
 include(":models")
-include(":app:android")

@@ -1,9 +1,6 @@
 package com.rcl.nextshiki
 
-import Nextshiki.resources.BuildConfig.CLIENT_ID
-import Nextshiki.resources.BuildConfig.CLIENT_SECRET
 import Nextshiki.resources.BuildConfig.DOMAIN
-import Nextshiki.resources.BuildConfig.REDIRECT_URI
 import android.app.Application
 import android.app.LocaleManager
 import android.app.assist.AssistContent
@@ -26,30 +23,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntRect
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.arkivanov.decompose.retainedComponent
+import com.rcl.nextshiki.app.AppGraph
+import com.rcl.nextshiki.app.close
+import com.rcl.nextshiki.app.createAppGraph
 import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.setupNapier
 import com.rcl.nextshiki.compose.App
-import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.di.clipboard.ClipboardImpl
-import com.rcl.nextshiki.di.language.LanguageModule
-import com.rcl.nextshiki.di.settings.ISettingsRepo
-import com.rcl.nextshiki.di.settings.SettingsStorageException
-import com.rcl.nextshiki.di.settings.SettingsModuleObject
-import com.rcl.nextshiki.di.settings.initializeSettings
-import kotlinx.coroutines.launch
+import com.rcl.nextshiki.di.settings.createSettingsRepository
 
 class AndroidApp : Application() {
+    lateinit var graph: AppGraph
+        private set
+
     override fun onCreate() {
         super.onCreate()
-        initializeSettings(this)
-        refreshSystemLanguage()
         setupNapier()
-        ClipboardImpl.clipboardManager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        graph = createAppGraph(
+            settings = { scope -> createSettingsRepository(this, scope) },
+            clipboard = ClipboardImpl(getSystemService(CLIPBOARD_SERVICE) as ClipboardManager),
+        )
+        refreshSystemLanguage()
+    }
+
+    override fun onTerminate() {
+        if (::graph.isInitialized) graph.close()
+        super.onTerminate()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -58,7 +60,7 @@ class AndroidApp : Application() {
     }
 
     private fun refreshSystemLanguage() {
-        val language = LanguageModule.langRepo
+        val language = graph.language
         val systemLanguage = if (VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getSystemService(LocaleManager::class.java)?.systemLocales?.get(0)?.language
         } else null
@@ -69,8 +71,7 @@ class AndroidApp : Application() {
 
 class AppActivity : ComponentActivity() {
     private lateinit var component: RootComponent
-    private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
-    private val settings: ISettingsRepo = SettingsModuleObject.settingsImpl
+    private val graph get() = (application as AndroidApp).graph
 
     private val currentLink = mutableStateOf<String?>(null)
 
@@ -88,7 +89,7 @@ class AppActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         component = retainedComponent {
-            RootComponent(it)
+            graph.rootComponentFactory.create(it)
         }
         if (savedInstanceState == null) intent?.let(::handleIntent)
         setContent {
@@ -122,9 +123,9 @@ class AppActivity : ComponentActivity() {
         val data = intent.data ?: return
         if (data.scheme == "nextshiki" && data.host == "shiki-auth") {
             val code = data.getQueryParameter("code") ?: return
-            lifecycleScope.launch { handleAuthCode(code) }
+            graph.sessionManager.signIn(code)
         } else {
-            component.vm.deepLinkHandler(getLink(data.toString()))
+            component.handleDeepLink(getLink(data.toString()))
         }
     }
 
@@ -138,24 +139,5 @@ class AppActivity : ComponentActivity() {
             return stringBuilder.toString()
         }
         return ""
-    }
-
-    private suspend fun handleAuthCode(code: String) {
-        val token = ktorRepository.getToken(
-            isFirst = true,
-            code = code,
-            clientID = CLIENT_ID,
-            clientSecret = CLIENT_SECRET,
-            redirectUri = REDIRECT_URI
-        )
-        if (token.error == null && token.accessToken != null) {
-            try {
-                settings.setValues("authCode" to code, "refCode" to token.refreshToken)
-            } catch (_: SettingsStorageException) {
-                android.util.Log.w("Nextshiki", "Could not save the Shikimori session")
-            }
-            RepositoryModule.scope = token.scope
-            RepositoryModule.token = token.accessToken
-        }
     }
 }

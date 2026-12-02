@@ -17,6 +17,8 @@
     <string name="login">Log in</string>
     <string name="login_in_browser">Login in browser</string>
     <string name="logout">Log out</string>
+    <string name="logout_storage_error">Could not remove the saved session. Check that the system keyring is unlocked and try again.</string>
+    <string name="logout_retry">Retry</string>
     <string name="main_calendar">Calendar</string>
     <string name="main_news">News</string>
     <string name="main_top_app_bar">Main</string>

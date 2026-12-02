@@ -8,8 +8,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.prefs.Preferences
+import kotlinx.coroutines.CoroutineScope
 
-internal actual fun createSettingsStore(): DataStore<StoredSettings> {
+fun createSettingsRepository(scope: CoroutineScope): ISettingsRepo = SettingsImpl(createSettingsStore(scope))
+
+private fun createSettingsStore(scope: CoroutineScope): DataStore<StoredSettings> {
     val directory = Path.of(System.getProperty("user.home"), ".nextshiki")
     val migration = LegacySettingsMigration(
         preferencesFile = directory.resolve(LEGACY_SETTINGS_FILE).toFile(),
@@ -18,6 +21,7 @@ internal actual fun createSettingsStore(): DataStore<StoredSettings> {
     return DataStoreFactory.create(
         serializer = EncryptedSettingsSerializer(::loadSettingsKey),
         migrations = listOf(migration),
+        scope = scope,
         produceFile = {
             if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
                 val ownerOnly = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))

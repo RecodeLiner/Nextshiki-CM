@@ -1,6 +1,5 @@
 package com.rcl.nextshiki.components.searchcomponent.searchedelementscreen
 
-import Nextshiki.resources.BuildConfig
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
@@ -9,14 +8,12 @@ import com.rcl.nextshiki.components.IWebUri
 import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration
 import com.rcl.nextshiki.di.KtorRepository
-import com.rcl.nextshiki.di.RepositoryModule
-import com.rcl.nextshiki.di.language.LanguageModule
 import com.rcl.nextshiki.di.language.LanguageRepo
 import com.rcl.nextshiki.models.franchise.FranchiseModel
 import com.rcl.nextshiki.models.searchobject.CommonSearchInterface
 import com.rcl.nextshiki.models.searchobject.RolesClass
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +36,15 @@ class SearchedElementComponent(
     cardModel: SearchCardModel,
     contentType: SearchType,
     context: ComponentContext,
+    repository: KtorRepository,
+    language: LanguageRepo,
     private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit,
     private val goBack: () -> Unit,
 ) : ComponentContext by context {
 
-    val vm = instanceKeeper.getOrCreate { SearchedElementViewModel(cardModel, contentType) }
+    val vm = instanceKeeper.getOrCreate("SearchedElementViewModel") {
+        SearchedElementViewModel(cardModel, contentType, repository, language)
+    }
 
     fun popBack() {
         goBack()
@@ -60,13 +61,13 @@ class SearchedElementComponent(
 
     class SearchedElementViewModel(
         private val cardModel: SearchCardModel,
-        val contentType: SearchType
+        val contentType: SearchType,
+        private val ktorRepository: KtorRepository,
+        val languageRepo: LanguageRepo,
     ) : InstanceKeeper.Instance, IWebUri {
         private val networkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
         private val content = MutableStateFlow<CommonSearchInterface>(cardModel)
         private val status = MutableStateFlow(TitleLoadState.Loading)
-        val languageRepo: LanguageRepo = LanguageModule.langRepo
         val searchedElement = content.asStateFlow()
         val loadState = status.asStateFlow()
 
@@ -119,7 +120,7 @@ class SearchedElementComponent(
             enrich: (T, List<RolesClass>, FranchiseModel?) -> T,
         ) = coroutineScope {
             val id = cardModel.id.toString()
-            val roles = async { optional { ktorRepository.getRolesById(id, contentType.apiPath, locale) }.orEmpty() }
+            val roles = async { optional { ktorRepository.getRolesById(id, contentType, locale) }.orEmpty() }
             val franchise = async { optional { ktorRepository.getFranchise(id, contentType) } }
             val title = fetch()
             publish(title)
@@ -139,7 +140,7 @@ class SearchedElementComponent(
             null
         }
         override val currentLink =
-            MutableStateFlow("${BuildConfig.DOMAIN}/${contentType.apiPath}/${cardModel.id}")
+            MutableStateFlow(ktorRepository.titleUrl(contentType, cardModel.id))
     }
 
     init {

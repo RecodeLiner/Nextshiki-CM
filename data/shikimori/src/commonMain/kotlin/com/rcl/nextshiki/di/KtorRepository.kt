@@ -12,7 +12,7 @@ import com.rcl.nextshiki.models.history.HistoryModel
 import com.rcl.nextshiki.models.searchobject.PeopleKind
 import com.rcl.nextshiki.models.searchobject.RolesClass
 import com.rcl.nextshiki.models.searchobject.SearchListItem
-import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.domain.search.SearchType
 import com.rcl.nextshiki.models.searchobject.anime.AnimeDuration
 import com.rcl.nextshiki.models.searchobject.anime.AnimeKind
 import com.rcl.nextshiki.models.searchobject.anime.AnimeMyListState
@@ -32,10 +32,14 @@ import com.rcl.nextshiki.models.topics.ForumType
 import com.rcl.nextshiki.models.topics.HotTopics
 import com.rcl.nextshiki.models.topics.LinkedTypes
 import com.rcl.nextshiki.models.topics.User
+import com.rcl.nextshiki.utils.Platform
+import com.rcl.nextshiki.utils.getCurrentPlatform
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -45,6 +49,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+
+internal const val OAUTH_TOKEN_PATH = "/oauth/token"
 
 data class SearchPage(val items: List<SearchListItem>, val hasMore: Boolean)
 
@@ -104,27 +110,29 @@ class KtorRepository(private val httpClient: HttpClient) {
         httpClient.get(url).body<List<ListGenresItem>>()
     }
 
-    suspend fun getToken(
-        isFirst: Boolean = false,
-        code: String,
-        clientID: String,
-        clientSecret: String,
-        redirectUri: String
-    ) = withContext(Dispatchers.IO) {
-        val url = StringBuilder()
-        url.apply {
-            append("$baseUrl/oauth/token?")
-            append("grant_type=${if (isFirst) "authorization_code" else "refresh_token"}")
-            append("&client_id=${clientID}")
-            append("&client_secret=${clientSecret}")
-            if (isFirst) {
-                append("&code=${code}")
-                append("&redirect_uri=${redirectUri}")
-            } else {
-                append("&refresh_token=${code}")
-            }
-        }
-        httpClient.post(url.toString()).body<TokenModel>()
+    fun titleUrl(type: SearchType, id: Int): String = "$baseUrl/${type.apiPath}/$id"
+
+    fun close() = httpClient.close()
+
+    suspend fun exchangeToken(code: String, isFirst: Boolean): TokenModel = withContext(Dispatchers.IO) {
+        val desktop = getCurrentPlatform() == Platform.Desktop
+        val clientID = if (desktop) BuildConfig.CLIENT_ID_DESK else BuildConfig.CLIENT_ID
+        val clientSecret = if (desktop) BuildConfig.CLIENT_SECRET_DESK else BuildConfig.CLIENT_SECRET
+        val redirectUri = if (desktop) BuildConfig.REDIRECT_URI_DESK else BuildConfig.REDIRECT_URI
+        httpClient.submitFormWithBinaryData(
+            url = "$baseUrl$OAUTH_TOKEN_PATH",
+            formData = formData {
+                append("grant_type", if (isFirst) "authorization_code" else "refresh_token")
+                append("client_id", clientID)
+                append("client_secret", clientSecret)
+                if (isFirst) {
+                    append("code", code)
+                    append("redirect_uri", redirectUri)
+                } else {
+                    append("refresh_token", code)
+                }
+            },
+        ).body<TokenModel>()
     }
 
     suspend fun searchPeoplePage(
@@ -256,7 +264,7 @@ class KtorRepository(private val httpClient: HttpClient) {
         httpClient.get(url.toString()).body<List<HotTopics>>()
     }
 
-    suspend fun getTopics(
+    internal suspend fun getTopics(
         limit: Int = 30,
         page: Int = 1,
         linkedId: Int? = null,
@@ -488,15 +496,15 @@ class KtorRepository(private val httpClient: HttpClient) {
         posters.forDetail(Catalog.Anime, title.id)?.let { title.copy(image = it) } ?: title
     }
 
-    suspend fun getRolesById(id: String, contentType: String, locale: String = "en") =
+    suspend fun getRolesById(id: String, contentType: SearchType, locale: String = "en") =
         withContext(Dispatchers.IO) {
             val catalog = when (contentType) {
-                SearchType.Anime.apiPath -> Catalog.Anime
-                SearchType.Manga.apiPath, SearchType.Ranobe.apiPath -> Catalog.Manga
+                SearchType.Anime -> Catalog.Anime
+                SearchType.Manga, SearchType.Ranobe -> Catalog.Manga
                 else -> null
             }
             if (catalog != null) catalogue.roles(catalog, id, locale)?.let { return@withContext it }
-            val url = "$baseUrl/api/$contentType/$id/roles?locale=$locale"
+            val url = "$baseUrl/api/${contentType.apiPath}/$id/roles?locale=$locale"
             val roles = httpClient.get(url).body<List<RolesClass>>()
             val images = posters.forPage(Catalog.Character, roles.mapNotNull { it.character?.id })
             roles.map { role ->
@@ -573,7 +581,7 @@ class KtorRepository(private val httpClient: HttpClient) {
             httpClient.get(url.toString()).body<UserObject>()
         }
 
-    suspend fun getCalendar(locale: String = "en") = withContext(Dispatchers.IO) {
+    internal suspend fun getCalendar(locale: String = "en") = withContext(Dispatchers.IO) {
         val url = "$baseUrl/api/calendar?locale=$locale"
         val entries = httpClient.get(url).body<List<CalendarModel>>()
         val images = posters.forPage(Catalog.Anime, entries.mapNotNull { it.anime?.id })
@@ -655,3 +663,14 @@ class KtorRepository(private val httpClient: HttpClient) {
             }
         }
 }
+
+
+private val SearchType.apiPath: String
+    get() = when (this) {
+        SearchType.Anime -> "animes"
+        SearchType.Manga -> "mangas"
+        SearchType.Ranobe -> "ranobe"
+        SearchType.People -> "people"
+        SearchType.Users -> "users"
+        SearchType.Characters -> "characters"
+    }

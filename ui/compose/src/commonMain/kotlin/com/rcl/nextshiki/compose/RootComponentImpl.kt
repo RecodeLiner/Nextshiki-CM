@@ -26,7 +26,7 @@ fun App(
 
 @Composable
 fun RootComponentImpl(rootComponent: RootComponent, verticalFold: IntRect? = null) {
-    LocalizedContent(rootComponent.vm.languageRepo) {
+    LocalizedContent(rootComponent.languageRepo) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             AdaptiveNavigation(
                 rootComponent = rootComponent,
