@@ -54,6 +54,7 @@ dependencies {
     implementation(project(":composeMain"))
     implementation(project(":di:settings"))
     implementation(libs.androidx.activityCompose)
+    implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.compose.material3)
     debugImplementation(libs.leak.canary)

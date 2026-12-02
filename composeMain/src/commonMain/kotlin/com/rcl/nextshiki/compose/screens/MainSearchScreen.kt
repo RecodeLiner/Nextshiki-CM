@@ -126,7 +126,11 @@ import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainSearchScreen(component: MainSearchComponent, selection: SearchCardModel? = null) {
+fun MainSearchScreen(
+    component: MainSearchComponent,
+    selection: SearchCardModel? = null,
+    referenceWidth: Dp? = null,
+) {
     val vm = component.vm
     val language by vm.languageRepo.localeVar.collectAsState()
     val currentType by vm.currentType.collectAsState()
@@ -137,16 +141,17 @@ fun MainSearchScreen(component: MainSearchComponent, selection: SearchCardModel?
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val availableWidth = maxWidth
-        val gutter = if (availableWidth >= 1720.dp) 32.dp else if (availableWidth >= 700.dp) 24.dp else 16.dp
-        val roomy = availableWidth >= 1720.dp
-        val gap = if (roomy) 20.dp else 12.dp
+        val fullWidth = referenceWidth ?: availableWidth
+        val gutter = if (fullWidth >= 1720.dp) 32.dp else if (fullWidth >= 700.dp) 24.dp else 16.dp
+        val roomyCards = fullWidth >= 1720.dp
+        val gap = if (roomyCards) 20.dp else 12.dp
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
                 title = {
                     Text(
                         stringResource(SharedRes.strings.bottom_search),
                         Modifier.padding(start = gutter - 16.dp).semantics { heading() },
-                        style = if (roomy) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                        style = if (availableWidth >= 1720.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                     )
                 },
                 windowInsets = WindowInsets(0),
@@ -194,7 +199,7 @@ fun MainSearchScreen(component: MainSearchComponent, selection: SearchCardModel?
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             key(criteria) {
                 SearchResults(
-                    criteria, list, language, availableWidth, gutter, gap, roomy,
+                    criteria, list, language, availableWidth, fullWidth, gutter, gap, roomyCards,
                     selection = selection,
                     onOpen = { item -> component.navigateToSearchedObject(item, item.searchType) },
                     modifier = Modifier.weight(1f),
@@ -250,6 +255,7 @@ private fun SearchResults(
     results: LazyPagingItems<SearchCardModel>,
     language: String,
     availableWidth: Dp,
+    referenceWidth: Dp,
     gutter: Dp,
     gap: Dp,
     roomy: Boolean,
@@ -276,8 +282,17 @@ private fun SearchResults(
     } else null
     val ratio = if (criteria.type.supportsGenreFilters) 0.75f else 1f
     val minTile = if (roomy) 212.dp else 144.dp
-    val columns = remember(minTile) { GridCells.Adaptive(minTile) }
-    val placeholderCount = with(LocalDensity.current) {
+    val density = LocalDensity.current
+    val columns = remember(referenceWidth, gutter, gap, minTile, density) {
+        with(density) {
+            val referenceContent = (referenceWidth.roundToPx() - 2 * gutter.roundToPx()).coerceAtLeast(0)
+            val tileWidth = with(GridCells.Adaptive(minTile)) {
+                calculateCrossAxisCellSizes(referenceContent, gap.roundToPx()).first().toDp()
+            }
+            GridCells.FixedSize(tileWidth.coerceAtLeast(1.dp))
+        }
+    }
+    val placeholderCount = with(density) {
         val contentWidth = (availableWidth.roundToPx() - 2 * gutter.roundToPx()).coerceAtLeast(0)
         2 * with(columns) { calculateCrossAxisCellSizes(contentWidth, gap.roundToPx()).size }
     }
