@@ -37,20 +37,20 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
       - name: Build linux apps
         run: |
-          ./gradlew :sharedApp:packageReleaseDeb
+          ./gradlew :app:desktop:packageReleaseDeb
       - name: Upload linux builds
         uses: actions/upload-artifact@v4.3.0
         with:
           name: Nextshiki.desktop
-          path: sharedApp/build/compose/binaries/main-release/deb/*.deb
+          path: app/desktop/build/compose/binaries/main-release/deb/*.deb
       - name: Build android app
         run: |
-          ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease
+          ./gradlew :app:android:assembleDebug :app:android:assembleRelease
       - name: Upload android builds
         uses: actions/upload-artifact@v4.3.0
         with:
           name: Nextshiki.apk
-          path: androidApp/build/outputs/apk/release/*.apk
+          path: app/android/build/outputs/apk/release/*.apk
   build-windows:
     runs-on: windows-latest
     steps:
@@ -64,9 +64,9 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.1.0"
       - name: Build Windows apps
         run: |
-          ./gradlew.bat :sharedApp:packageReleaseMsi
+          ./gradlew.bat :app:desktop:packageReleaseMsi
       - name: Upload linux builds
         uses: actions/upload-artifact@v4.3.0
         with:
           name: Nextshiki.msi
-          path: sharedApp/build/compose/binaries/main-release/msi/*.msi
+          path: app/desktop/build/compose/binaries/main-release/msi/*.msi

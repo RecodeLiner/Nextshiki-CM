@@ -11,11 +11,11 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            api(project(":di:repository"))
-            api(project(":di:clipboard"))
-            api(project(":di:settings"))
-            api(project(":di:paging"))
-            api(project(":di:language"))
+            api(project(":data:shikimori"))
+            api(project(":core:clipboard"))
+            api(project(":data:settings"))
+            api(project(":data:paging"))
+            api(project(":core:locale"))
             api(project(":resources"))
             api(project(":models"))
             api(project(":utils"))

@@ -11,8 +11,8 @@ kotlin {
 
     sourceSets {
         jvmMain.dependencies {
-            implementation(project(":components"))
-            implementation(project(":composeMain"))
+            implementation(project(":presentation"))
+            implementation(project(":ui:compose"))
             implementation(libs.decompose.compose)
             implementation(libs.moko.compose)
             implementation(libs.kotlinx.coroutines.swing)

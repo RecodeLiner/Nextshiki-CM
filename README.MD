@@ -19,7 +19,7 @@ From the project root, run:
 ```sh
 nix-shell
 ./gradlew --version
-./gradlew :sharedApp:run
+./gradlew :app:desktop:run
 ```
 
 The shell uses `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `~/Android/Sdk`,
@@ -78,16 +78,16 @@ To run the application on android device/emulator:
 
 To build a debug APK:
 
-- run `./gradlew :androidApp:assembleDebug`
-- find `.apk` file in `androidApp/build/outputs/apk/debug/`
+- run `./gradlew :app:android:assembleDebug`
+- find `.apk` file in `app/android/build/outputs/apk/debug/`
 
 ### Desktop
 
-Run the desktop application with `./gradlew :sharedApp:run`.
+Run the desktop application with `./gradlew :app:desktop:run`.
 
 For build release for your current OS run: `./gradlew packageReleaseDistributionForCurrentOS`
 or for build a jar you can run: `./gradlew packageReleaseUberJarForCurrentOS`  
-Then just find it in `sharedApp\build\libs`
+Then just find it in `app/desktop/build/libs`
 
 ### For auto build using GitHub actions:
 
