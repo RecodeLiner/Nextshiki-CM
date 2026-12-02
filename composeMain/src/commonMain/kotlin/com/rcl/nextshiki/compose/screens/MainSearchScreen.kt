@@ -2,6 +2,11 @@ package com.rcl.nextshiki.compose.screens
 
 import Nextshiki.resources.BuildConfig
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +64,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
@@ -247,6 +261,19 @@ private fun SearchResults(
     val append = results.loadState.append
     val snapshot = results.itemSnapshotList
     val count = snapshot.size
+    val showShimmer = !criteria.needsQuery && if (count == 0) {
+        refresh is LoadState.Loading
+    } else {
+        refresh !is LoadState.Error && append is LoadState.Loading
+    }
+    val shimmer = if (showShimmer) {
+        rememberInfiniteTransition(label = "Search skeletons").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1400, easing = LinearEasing)),
+            label = "Shimmer position",
+        )
+    } else null
     val ratio = if (criteria.type.supportsGenreFilters) 0.75f else 1f
     val minTile = if (roomy) 212.dp else 144.dp
     val columns = remember(minTile) { GridCells.Adaptive(minTile) }
@@ -272,56 +299,67 @@ private fun SearchResults(
             }
         }
     }
-    LazyVerticalGrid(
-        columns = columns,
-        modifier = modifier.fillMaxWidth(),
-        state = gridState,
-        contentPadding = PaddingValues(horizontal = gutter, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(gap),
-        verticalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        if (criteria.needsQuery) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SearchMessage(stringResource(SharedRes.strings.search_example))
-            }
-        } else if (count == 0) {
-            when (refresh) {
-                LoadState.Loading -> items(placeholderCount, contentType = { "placeholder" }) { index ->
-                    ResultPlaceholder(ratio, roomy, announceLoading = index == 0)
+    Box(modifier.fillMaxWidth()) {
+        LazyVerticalGrid(
+            columns = columns,
+            modifier = Modifier.fillMaxSize(),
+            state = gridState,
+            contentPadding = PaddingValues(horizontal = gutter, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            if (criteria.needsQuery) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SearchMessage(stringResource(SharedRes.strings.search_example))
                 }
-                is LoadState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
+            } else if (count == 0) {
+                when (refresh) {
+                    LoadState.Loading -> items(placeholderCount, contentType = { "placeholder" }) { index ->
+                        ResultPlaceholder(ratio, roomy, shimmer, announceLoading = index == 0)
+                    }
+                    is LoadState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
+                    }
+                    else -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        SearchMessage(stringResource(SharedRes.strings.search_no_results))
+                    }
                 }
-                else -> item(span = { GridItemSpan(maxLineSpan) }) {
-                    SearchMessage(stringResource(SharedRes.strings.search_no_results))
+            } else {
+                if (refresh is LoadState.Loading) {
+                    item("refresh", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
-            }
-        } else {
-            if (refresh is LoadState.Loading) {
-                item("refresh", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            }
-            items(count, key = { index ->
-                val item = snapshot[index]
-                "${item?.searchType}:${item?.id}:$index"
-            }, contentType = { "result" }) { index ->
-                val item = snapshot[index]
-                if (item != null) {
-                    val isSelected = selection != null && selection.id == item.id && selection.searchType == item.searchType
-                    ResultCard(item, language, roomy, isSelected) { onOpen(item) }
+                items(count, key = { index ->
+                    val item = snapshot[index]
+                    "${item?.searchType}:${item?.id}:$index"
+                }, contentType = { "result" }) { index ->
+                    val item = snapshot[index]
+                    if (item != null) {
+                        val isSelected = selection != null && selection.id == item.id && selection.searchType == item.searchType
+                        ResultCard(item, language, roomy, isSelected) { onOpen(item) }
+                    }
                 }
-            }
-            if (refresh is LoadState.Error || append is LoadState.Error) {
-                item("error", span = { GridItemSpan(maxLineSpan) }) {
-                    SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
-                }
-            } else if (append is LoadState.Loading) {
-                items(placeholderCount, key = { "append-$it" }, contentType = { "placeholder" }) { index ->
-                    ResultPlaceholder(ratio, roomy, announceLoading = index == 0)
+                if (refresh is LoadState.Error || append is LoadState.Error) {
+                    item("error", span = { GridItemSpan(maxLineSpan) }) {
+                        SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
+                    }
+                } else if (append is LoadState.Loading) {
+                    items(placeholderCount, key = { "append-$it" }, contentType = { "placeholder" }) { index ->
+                        ResultPlaceholder(ratio, roomy, shimmer, announceLoading = index == 0)
+                    }
                 }
             }
         }
+        if (count > 0 && !criteria.needsQuery) {
+            SearchScrollbar(
+                state = gridState,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 4.dp),
+            )
+        }
     }
 }
+
+@Composable
+internal expect fun SearchScrollbar(state: LazyGridState, modifier: Modifier)
 
 @Composable
 private fun SearchMessage(message: String, retry: (() -> Unit)? = null) {
@@ -332,18 +370,38 @@ private fun SearchMessage(message: String, retry: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun ResultPlaceholder(ratio: Float, roomy: Boolean, announceLoading: Boolean) {
+private fun ResultPlaceholder(ratio: Float, roomy: Boolean, shimmer: State<Float>?, announceLoading: Boolean) {
     val titleStyle = if (roomy) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
     val titleHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() } * 2 + 24.dp
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.clearAndSetSemantics {
             if (announceLoading) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
         },
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = colors.surfaceContainerLow,
     ) {
         Column {
-            Spacer(Modifier.fillMaxWidth().aspectRatio(ratio).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            Spacer(
+                Modifier.fillMaxWidth().aspectRatio(ratio)
+                    .background(colors.surfaceContainerHighest)
+                    .drawWithCache {
+                        val bandWidth = size.width * 0.8f
+                        val bandSize = Size(bandWidth, size.height)
+                        val brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, colors.surfaceBright, Color.Transparent),
+                            endX = bandWidth,
+                        )
+                        onDrawBehind {
+                            if (shimmer != null) {
+                                val offset = (size.width + bandWidth) * shimmer.value - bandWidth
+                                clipRect {
+                                    translate(left = offset) { drawRect(brush, size = bandSize) }
+                                }
+                            }
+                        }
+                    },
+            )
             Spacer(Modifier.height(titleHeight))
         }
     }
