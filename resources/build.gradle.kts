@@ -1,5 +1,3 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 import org.gradle.kotlin.dsl.multiplatformResources
 import java.io.FileInputStream
 import java.util.Properties
@@ -15,11 +13,6 @@ kotlin {
     jvm()
     android {
         namespace = "com.rcl.nextshiki.resources"
-        compileSdk = libs.versions.android.compile.sdk.get().toInt()
-        minSdk = libs.versions.android.min.sdk.get().toInt()
-        compilerOptions.configure {
-            jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.get()))
-        }
         androidResources.enable = true
     }
 
@@ -74,16 +67,16 @@ val appName = getProperty("appName", buildProperties)
 buildConfig {
     packageName("Nextshiki.resources")
     useKotlinOutput { internalVisibility = false }
-    buildConfigField("String", "REDIRECT_URI", redirectURI)
-    buildConfigField("String", "CLIENT_ID", clientId)
-    buildConfigField("String", "CLIENT_SECRET", clientSecret)
-    buildConfigField("String", "DOMAIN", domain)
-    buildConfigField("String", "USER_AGENT", userAgent)
-    buildConfigField("String", "CLIENT_ID_DESK", clientIDDesk)
-    buildConfigField("String", "CLIENT_SECRET_DESK", clientSecretDesk)
-    buildConfigField("String", "REDIRECT_URI_DESK", redirectURIDesk)
-    buildConfigField("String", "SCOPE", scope)
-    buildConfigField("String", "SCOPE_DESK", scopeDesk)
-    buildConfigField("String", "USER_AGENT_DESK", userAgentDesk)
-    buildConfigField("String", "APP_NAME", appName)
+    buildConfigField("REDIRECT_URI", redirectURI)
+    buildConfigField("CLIENT_ID", clientId)
+    buildConfigField("CLIENT_SECRET", clientSecret)
+    buildConfigField("DOMAIN", domain)
+    buildConfigField("USER_AGENT", userAgent)
+    buildConfigField("CLIENT_ID_DESK", clientIDDesk)
+    buildConfigField("CLIENT_SECRET_DESK", clientSecretDesk)
+    buildConfigField("REDIRECT_URI_DESK", redirectURIDesk)
+    buildConfigField("SCOPE", scope)
+    buildConfigField("SCOPE_DESK", scopeDesk)
+    buildConfigField("USER_AGENT_DESK", userAgentDesk)
+    buildConfigField("APP_NAME", appName)
 }
