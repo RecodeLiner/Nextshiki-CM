@@ -11,7 +11,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(project(":di:repository"))
+            implementation(project(":data:shikimori"))
             implementation(project(":models"))
             api(libs.paging.common)
         }
