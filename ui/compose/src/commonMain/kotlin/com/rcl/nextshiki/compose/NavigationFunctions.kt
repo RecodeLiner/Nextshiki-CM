@@ -268,8 +268,10 @@ private fun ScreenContent(
         val panel = detail?.let { it to (twoPane && entries.size == sectionIndex + 2) }
         val visibility = remember { MutableTransitionState(panel != null) }
         SideEffect { visibility.targetState = panel != null }
-        // Keep the grid width steady while the panel slides over it.
-        val split = twoPane && panel != null && (!animateSplit || visibility.currentState && visibility.isIdle)
+        val animateSearchPlacement = animateSplit && primary.instance is TopLevelChild.SearchScreenChild.MainSearchScreenChild
+        // Search tiles move to their new slots while the panel is sliding.
+        val split = twoPane && panel != null &&
+            (animateSearchPlacement || !animateSplit || visibility.currentState && visibility.isIdle)
         val listWidth = if (split) primaryWidth else contentWidth
 
         Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -279,6 +281,7 @@ private fun ScreenContent(
                     state = state,
                     selection = selection,
                     searchReferenceWidth = contentWidth,
+                    animateSearchPlacement = animateSearchPlacement,
                     modifier = Modifier.align(AbsoluteAlignment.CenterLeft).width(listWidth).fillMaxHeight(),
                 )
             }
@@ -318,6 +321,7 @@ private fun ScreenPane(
     modifier: Modifier,
     selection: SearchedElementConfiguration? = null,
     searchReferenceWidth: Dp? = null,
+    animateSearchPlacement: Boolean = false,
     closePane: Boolean = false,
 ) {
     Box(modifier) {
@@ -339,6 +343,7 @@ private fun ScreenPane(
                                     component = instance.component,
                                     selection = selection?.let { it.contentType to it.cardModel.id },
                                     referenceWidth = searchReferenceWidth,
+                                    animatePlacement = animateSearchPlacement,
                                 )
                             is TopLevelChild.SearchScreenChild.SearchedElementChild ->
                                 SearchedElementScreen(instance.component, closePane)

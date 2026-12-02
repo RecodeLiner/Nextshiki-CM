@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,17 +35,21 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -72,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -104,9 +112,10 @@ import com.rcl.nextshiki.search_apply
 import com.rcl.nextshiki.search_cancel
 import com.rcl.nextshiki.search_clear
 import com.rcl.nextshiki.search_example
+import com.rcl.nextshiki.search_exclude_genre
 import com.rcl.nextshiki.search_filter
-import com.rcl.nextshiki.search_include
-import com.rcl.nextshiki.search_exclude
+import com.rcl.nextshiki.search_genres_hint
+import com.rcl.nextshiki.search_genres_query
 import com.rcl.nextshiki.search_load_error
 import com.rcl.nextshiki.search_no_results
 import com.rcl.nextshiki.search_retry
@@ -127,7 +136,7 @@ fun MainSearchScreen(
     component: MainSearchComponent,
     selection: Pair<SearchType, Int>? = null,
     referenceWidth: Dp? = null,
-
+    animatePlacement: Boolean = false,
 ) {
     val vm = component.vm
     val language by vm.languageRepo.localeVar.collectAsState()
@@ -156,7 +165,7 @@ fun MainSearchScreen(
             )
             Column(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
                 Row(
-                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -168,6 +177,8 @@ fun MainSearchScreen(
                                 vm.loadGenres()
                                 showFilters = true
                             },
+                            modifier = Modifier.fillMaxHeight(),
+                            shape = MaterialTheme.shapes.extraLarge,
                             contentPadding = PaddingValues(horizontal = 12.dp),
                         ) {
                             Icon(vectorResource(Res.drawable.ic_tune), null, Modifier.size(18.dp))
@@ -200,7 +211,7 @@ fun MainSearchScreen(
                     criteria, list, language, availableWidth, fullWidth, gutter, gap, roomyCards,
                     selection = selection,
                     onOpen = component::navigateToSearchedObject,
-
+                    animatePlacement = animatePlacement,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -260,7 +271,7 @@ private fun SearchResults(
     roomy: Boolean,
     selection: Pair<SearchType, Int>?,
     onOpen: (SearchHit) -> Unit,
-
+    animatePlacement: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val refresh = results.loadState.refresh
@@ -350,7 +361,10 @@ private fun SearchResults(
                     val item = snapshot[index]
                     if (item != null) {
                         val isSelected = selection?.first == item.type && selection.second == item.id
-                        ResultCard(item, language, roomy, isSelected) { onOpen(item) }
+                        val placement = if (animatePlacement) {
+                            Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(240))
+                        } else Modifier
+                        ResultCard(item, language, roomy, isSelected, placement) { onOpen(item) }
                     }
                 }
                 if (refresh is LoadState.Error || append is LoadState.Error) {
@@ -429,6 +443,7 @@ private fun ResultCard(
     language: String,
     roomy: Boolean,
     isSelected: Boolean,
+    modifier: Modifier,
     onOpen: () -> Unit,
 ) {
     val url = item.posterUrl
@@ -438,7 +453,7 @@ private fun ResultCard(
     val ratio = if (item.type.supportsGenreFilters) 0.75f else 1f
     Card(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().semantics { selected = isSelected },
+        modifier = modifier.fillMaxWidth().semantics { selected = isSelected },
         shape = MaterialTheme.shapes.medium,
         border = if (isSelected) BorderStroke(2.dp, colors.primary) else null,
         colors = CardDefaults.cardColors(
@@ -505,7 +520,9 @@ private fun GenreDialog(
     apply: (Map<Int, GenreFilter>) -> Unit,
 ) {
     var draft by remember(type, selection) { mutableStateOf(selection) }
+    var query by rememberSaveable(type) { mutableStateOf("") }
     Dialog(onDismissRequest = dismiss) {
+        val focus = LocalFocusManager.current
         Surface(
             Modifier.widthIn(max = 560.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
@@ -517,12 +534,40 @@ private fun GenreDialog(
                     Modifier.padding(bottom = 12.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(SharedRes.strings.search_genres_query)) },
+                    leadingIcon = { Icon(vectorResource(Res.drawable.ic_search), contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(vectorResource(Res.drawable.ic_close), stringResource(SharedRes.strings.search_clear))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                )
+                Text(
+                    stringResource(SharedRes.strings.search_genres_hint),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 when (genres) {
                     GenreCatalog.Idle, GenreCatalog.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     GenreCatalog.Failed -> SearchMessage(stringResource(SharedRes.strings.search_load_error), retry)
                     is GenreCatalog.Ready -> {
-                        val choices = remember(genres, type) {
-                            genres.items.filter { it.appliesTo(type) }
+                        val term = query.trim()
+                        val choices = remember(genres, type, term) {
+                            genres.items.filter { genre ->
+                                genre.appliesTo(type) && (term.isEmpty() ||
+                                    genre.name?.contains(term, ignoreCase = true) == true ||
+                                    genre.russianName?.contains(term, ignoreCase = true) == true)
+                            }
                         }
                         if (choices.isEmpty()) SearchMessage(stringResource(SharedRes.strings.search_no_results))
                         else LazyColumn(Modifier.heightIn(max = 440.dp).weight(1f, fill = false)) {
@@ -556,19 +601,28 @@ private fun GenreDialog(
 
 @Composable
 private fun GenreChoice(name: String, state: GenreFilter?, change: (GenreFilter) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(name, style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = state == GenreFilter.Include,
-                onClick = { change(GenreFilter.Include) },
-                label = { Text(stringResource(SharedRes.strings.search_include)) },
-            )
-            FilterChip(
-                selected = state == GenreFilter.Exclude,
-                onClick = { change(GenreFilter.Exclude) },
-                label = { Text(stringResource(SharedRes.strings.search_exclude)) },
-            )
+    val included = state == GenreFilter.Include
+    val excluded = state == GenreFilter.Exclude
+    val excludeLabel = stringResource(SharedRes.strings.search_exclude_genre, name)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f)
+                .heightIn(min = 48.dp)
+                .toggleable(value = included, role = Role.Checkbox, onValueChange = { change(GenreFilter.Include) }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = included, onCheckedChange = null, modifier = Modifier.padding(horizontal = 8.dp))
+            Text(name, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+        FilledTonalIconToggleButton(
+            checked = excluded,
+            onCheckedChange = { change(GenreFilter.Exclude) },
+            modifier = Modifier.semantics { contentDescription = excludeLabel },
+        ) {
+            Box(Modifier.width(16.dp).height(2.dp).background(LocalContentColor.current))
         }
     }
 }

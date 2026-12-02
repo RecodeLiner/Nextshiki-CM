@@ -58,8 +58,9 @@
     <string name="search_apply">Apply</string>
     <string name="search_cancel">Cancel</string>
     <string name="search_clear">Clear</string>
-    <string name="search_include">Include</string>
-    <string name="search_exclude">Exclude</string>
+    <string name="search_genres_query">Find a genre</string>
+    <string name="search_genres_hint">Select a genre to include it. Use − to exclude it.</string>
+    <string name="search_exclude_genre">Exclude %1$s</string>
     <string name="home_load_error">Could not load this section</string>
     <string name="home_empty">Nothing to show yet</string>
     <string name="home_loading">Loading</string>
