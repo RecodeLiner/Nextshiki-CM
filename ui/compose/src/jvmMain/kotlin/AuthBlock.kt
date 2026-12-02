@@ -30,6 +30,7 @@ import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComp
 import com.rcl.nextshiki.di.KtorRepository
 import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.di.settings.ISettingsRepo
+import com.rcl.nextshiki.di.settings.SettingsStorageException
 import com.rcl.nextshiki.compose.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,7 +106,11 @@ private fun DesktopLoginButton(
                     redirectUri = REDIRECT_URI_DESK
                 )
                 if (token.error == null && token.accessToken != null) {
-                    settings.setValues("authCode" to code, "refCode" to token.refreshToken)
+                    try {
+                        settings.setValues("authCode" to code, "refCode" to token.refreshToken)
+                    } catch (_: SettingsStorageException) {
+                        System.getLogger("Nextshiki").log(System.Logger.Level.WARNING, "Could not save the Shikimori session")
+                    }
                     RepositoryModule.scope = token.scope
                     RepositoryModule.token = token.accessToken
                 } else {

@@ -38,6 +38,7 @@ import com.rcl.nextshiki.di.RepositoryModule
 import com.rcl.nextshiki.di.clipboard.ClipboardImpl
 import com.rcl.nextshiki.di.language.LanguageModule
 import com.rcl.nextshiki.di.settings.ISettingsRepo
+import com.rcl.nextshiki.di.settings.SettingsStorageException
 import com.rcl.nextshiki.di.settings.SettingsModuleObject
 import com.rcl.nextshiki.di.settings.initializeSettings
 import kotlinx.coroutines.launch
@@ -148,7 +149,11 @@ class AppActivity : ComponentActivity() {
             redirectUri = REDIRECT_URI
         )
         if (token.error == null && token.accessToken != null) {
-            settings.setValues("authCode" to code, "refCode" to token.refreshToken)
+            try {
+                settings.setValues("authCode" to code, "refCode" to token.refreshToken)
+            } catch (_: SettingsStorageException) {
+                android.util.Log.w("Nextshiki", "Could not save the Shikimori session")
+            }
             RepositoryModule.scope = token.scope
             RepositoryModule.token = token.accessToken
         }

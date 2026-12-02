@@ -1,21 +1,27 @@
 package com.rcl.nextshiki.di.settings
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
-internal class SettingsImpl(private val store: DataStore<Preferences>) : ISettingsRepo {
-    override suspend fun setValues(vararg values: Pair<String, String?>) {
-        store.edit { preferences ->
+internal class SettingsImpl(private val store: DataStore<StoredSettings>) : ISettingsRepo {
+    override suspend fun setValues(vararg values: Pair<String, String?>): Unit = accessStore {
+        store.updateData { settings ->
+            val updated = settings.values.toMutableMap()
             for ((name, value) in values) {
-                val key = stringPreferencesKey(name)
-                if (value == null) preferences.remove(key) else preferences[key] = value
+                if (value == null) updated.remove(name) else updated[name] = value
             }
+            if (updated == settings.values) settings else settings.copy(values = updated, legacyImported = true)
         }
     }
 
-    override suspend fun getValue(key: String): String? =
-        store.data.first()[stringPreferencesKey(key)]
+    override suspend fun getValue(key: String): String? = accessStore { store.data.first().values[key] }
+
+    private suspend inline fun <T> accessStore(block: () -> T): T = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        throw SettingsStorageException(error)
+    }
 }

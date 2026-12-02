@@ -62,7 +62,6 @@ class MainProfileComponent(
         private suspend fun loadUser() {
             val userId = ktorRepository.getCurrentUser()?.id ?: return
             val locale = language.getCurrentCode()
-            settings.setValues("id" to userId.toString())
             id.value = userId
             val user = ktorRepository.getUserById(userId.toString(), isNickname = false, locale = locale)
             mainAuthedObject.value = user.copy(friendsList = ktorRepository.getFriendList(userId, locale = locale))

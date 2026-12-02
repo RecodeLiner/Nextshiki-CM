@@ -2,9 +2,8 @@ package com.rcl.nextshiki.di.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.SharedPreferencesMigration
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.core.DataStoreFactory
+import com.rcl.nextshiki.di.settingskey.loadSettingsKey
 import java.io.File
 
 private lateinit var applicationContext: Context
@@ -13,14 +12,28 @@ fun initializeSettings(context: Context) {
     applicationContext = context.applicationContext
 }
 
-internal actual fun createSettingsStore(): DataStore<Preferences> {
+internal actual fun createSettingsStore(): DataStore<StoredSettings> {
     val context = applicationContext
-    return PreferenceDataStoreFactory.create(
-        migrations = listOf(SharedPreferencesMigration(
-            context = context,
-            sharedPreferencesName = "${context.packageName}_preferences",
-            keysToMigrate = authSettingsKeys,
-        )),
-        produceFile = { File(context.filesDir, "datastore/$SETTINGS_FILE") },
+    val legacy = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+    val migration = LegacySettingsMigration(
+        preferencesFile = File(context.filesDir, "datastore/$LEGACY_SETTINGS_FILE"),
+        readOlderValues = {
+            legacy.all.mapNotNull { (name, value) ->
+                (value as? String)?.takeIf { name in authSettingsKeys }?.let { name to it }
+            }.toMap()
+        },
+        cleanUpOlderValues = {
+            val presentKeys = authSettingsKeys.filter(legacy::contains)
+            if (presentKeys.isNotEmpty()) {
+                val editor = legacy.edit()
+                presentKeys.forEach { editor.remove(it) }
+                check(editor.commit()) { "Could not remove migrated Android settings" }
+            }
+        },
+    )
+    return DataStoreFactory.create(
+        serializer = EncryptedSettingsSerializer(::loadSettingsKey),
+        migrations = listOf(migration),
+        produceFile = { File(context.noBackupFilesDir, SETTINGS_FILE) },
     )
 }
