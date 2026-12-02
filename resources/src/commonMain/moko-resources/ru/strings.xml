@@ -59,8 +59,13 @@
     <string name="search_cancel">Отмена</string>
     <string name="search_clear">Очистить</string>
     <string name="search_genres_query">Поиск жанров</string>
-    <string name="search_genres_hint">Нажмите на жанр, чтобы включить его, или на минус, чтобы исключить.</string>
-    <string name="search_exclude_genre">Исключить жанр «%1$s»</string>
+    <string name="search_genre_include">Включить</string>
+    <string name="search_genre_exclude">Исключить</string>
+    <string name="search_genre_included">Включён</string>
+    <string name="search_genre_excluded">Исключён</string>
+    <string name="search_genres_selected">Выбранные</string>
+    <string name="search_genres_available">Доступные</string>
+    <string name="search_genre_clear">Снять фильтр «%1$s»</string>
     <string name="home_load_error">Не удалось загрузить раздел</string>
     <string name="home_empty">Пока здесь ничего нет</string>
     <string name="home_loading">Загрузка</string>
