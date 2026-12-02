@@ -42,10 +42,16 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.Child
 import com.arkivanov.decompose.router.stack.ChildStack
@@ -99,7 +105,13 @@ val screens = listOf(
 )
 
 @Composable
-fun AdaptiveNavigation(rootComponent: RootComponent, compact: Boolean, drawer: Boolean, expanded: Boolean) {
+fun AdaptiveNavigation(
+    rootComponent: RootComponent,
+    compact: Boolean,
+    drawer: Boolean,
+    windowWidth: Dp,
+    verticalFold: IntRect?,
+) {
     val stack by rootComponent.childStack.subscribeAsState()
     val activeSection = (stack.backStack + stack.active).lastOrNull { it.configuration.isSectionRoot }
         ?.configuration?.topLevelType ?: stack.active.configuration.topLevelType
@@ -108,7 +120,7 @@ fun AdaptiveNavigation(rootComponent: RootComponent, compact: Boolean, drawer: B
             Row(Modifier.fillMaxSize().padding(paddings)) {
                 if (!compact) SideNavigation(rootComponent, activeSection, drawer)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ScreenContent(stack, expanded)
+                    ScreenContent(stack, windowWidth, verticalFold)
                 }
             }
         },
@@ -215,7 +227,11 @@ private fun SideNavigation(rootComponent: RootComponent, activeSection: TopLevel
 }
 
 @Composable
-private fun ScreenContent(stack: ChildStack<TopLevelConfiguration, TopLevelChild>, expanded: Boolean) {
+private fun ScreenContent(
+    stack: ChildStack<TopLevelConfiguration, TopLevelChild>,
+    windowWidth: Dp,
+    verticalFold: IntRect?,
+) {
     val state = rememberSaveableStateHolder()
     val knownKeys = remember { mutableSetOf<String>() }
     val entries = stack.backStack + stack.active
@@ -229,18 +245,32 @@ private fun ScreenContent(stack: ChildStack<TopLevelConfiguration, TopLevelChild
     val section = entries.getOrNull(sectionIndex)
     val selection = entries.getOrNull(sectionIndex + 1)?.configuration as? SearchedElementConfiguration
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val twoPane = expanded && maxWidth >= 740.dp && section != null
+    var contentLeftPx by remember { mutableStateOf<Float?>(null) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onGloballyPositioned { contentLeftPx = it.positionInWindow().x },
+    ) {
+        val contentWidth = maxWidth
+        val density = LocalDensity.current
+        val foldLeftPx = contentLeftPx?.let { left -> verticalFold?.let { it.left - left } }
+        val hasFold = foldLeftPx != null && verticalFold != null
+        val foldGap = if (hasFold) with(density) { verticalFold.width.toDp() } else 0.dp
+        val primaryWidth = if (foldLeftPx != null) {
+            with(density) { foldLeftPx.toDp() }
+        } else {
+            contentWidth - windowWidth / 2
+        }
+        val detailWidth = contentWidth - primaryWidth - foldGap
+        val twoPane = section != null && (hasFold || windowWidth >= 840.dp) &&
+            primaryWidth >= 200.dp && detailWidth >= 240.dp
+        val animateSplit = twoPane && !hasFold
         val primary = section ?: stack.active
         val detail = stack.active.takeUnless { it == primary }
         val panel = detail?.let { it to (twoPane && entries.size == sectionIndex + 2) }
         val visibility = remember { MutableTransitionState(panel != null) }
         SideEffect { visibility.targetState = panel != null }
-        val primaryWidth = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
-        val detailWidth = if (twoPane) maxWidth - primaryWidth else maxWidth
-        // Keep the grid at a fixed width until the panel finishes sliding over it.
-        val split = twoPane && panel != null && visibility.currentState && visibility.isIdle
-        val listWidth = if (split) primaryWidth else maxWidth
+        // Keep the grid width steady while the panel slides over it.
+        val split = twoPane && panel != null && (!animateSplit || visibility.currentState && visibility.isIdle)
+        val listWidth = if (split) primaryWidth else contentWidth
 
         Box(Modifier.fillMaxSize().clipToBounds()) {
             if (twoPane || detail == null || !visibility.currentState) {
@@ -248,16 +278,18 @@ private fun ScreenContent(stack: ChildStack<TopLevelConfiguration, TopLevelChild
                     child = primary,
                     state = state,
                     selection = selection,
-                    modifier = Modifier.align(Alignment.CenterStart).width(listWidth).fillMaxHeight(),
+                    searchReferenceWidth = contentWidth,
+                    modifier = Modifier.align(AbsoluteAlignment.CenterLeft).width(listWidth).fillMaxHeight(),
                 )
             }
             AnimatedVisibility(
                 visibleState = visibility,
-                modifier = Modifier.align(Alignment.CenterEnd).width(detailWidth).fillMaxHeight(),
-                enter = if (twoPane) {
+                modifier = Modifier.align(AbsoluteAlignment.CenterRight)
+                    .width(if (twoPane) detailWidth else contentWidth).fillMaxHeight(),
+                enter = if (animateSplit) {
                     slideInHorizontally(tween(220, easing = LinearOutSlowInEasing)) { it }
                 } else EnterTransition.None,
-                exit = if (twoPane) slideOutHorizontally(tween(180)) { it } else ExitTransition.None,
+                exit = if (animateSplit) slideOutHorizontally(tween(180)) { it } else ExitTransition.None,
             ) {
                 var lastPanel by remember { mutableStateOf(panel) }
                 SideEffect { if (panel != null) lastPanel = panel }
@@ -285,6 +317,7 @@ private fun ScreenPane(
     state: SaveableStateHolder,
     modifier: Modifier,
     selection: SearchedElementConfiguration? = null,
+    searchReferenceWidth: Dp? = null,
     closePane: Boolean = false,
 ) {
     Box(modifier) {
@@ -302,7 +335,7 @@ private fun ScreenPane(
                             is TopLevelChild.MainScreenChild.MainNewsChild -> MainNewsScreen(instance.component)
                             is TopLevelChild.MainScreenChild.NewsPageChild -> NewsPageScreen(instance.component, closePane)
                             is TopLevelChild.SearchScreenChild.MainSearchScreenChild ->
-                                MainSearchScreen(instance.component, selection?.cardModel)
+                                MainSearchScreen(instance.component, selection?.cardModel, searchReferenceWidth)
                             is TopLevelChild.SearchScreenChild.SearchedElementChild ->
                                 SearchedElementScreen(instance.component, closePane)
                             is TopLevelChild.ProfileScreenChild.MainProfileScreenChild -> MainProfileScreen(instance.component)

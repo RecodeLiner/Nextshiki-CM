@@ -22,9 +22,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntRect
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
 import com.arkivanov.decompose.retainedComponent
 import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.setupNapier
@@ -87,12 +91,19 @@ class AppActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) intent?.let(::handleIntent)
         setContent {
+            val windowLayout by remember {
+                WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this)
+            }.collectAsState(initial = null)
+            val foldBounds = windowLayout?.displayFeatures?.firstOrNull {
+                it is FoldingFeature && it.orientation == FoldingFeature.Orientation.VERTICAL
+            }?.bounds
             App(
                 component, seedColor = if (VERSION.SDK_INT > Build.VERSION_CODES.S) {
                     dynamicDarkColorScheme(this).primary
                 } else {
                     Color.Blue
-                }
+                },
+                verticalFold = foldBounds?.let { IntRect(it.left, it.top, it.right, it.bottom) },
             )
             val stateFlow by component.currentLink.collectAsState()
             LaunchedEffect(stateFlow) {
