@@ -10,11 +10,9 @@ val javaVersion = libs.versions.java.get()
 
 android {
     namespace = "com.rcl.nextshiki"
-    compileSdk = libs.versions.android.compile.sdk.get().toInt()
     buildToolsVersion = libs.versions.android.build.tools.get()
 
     defaultConfig {
-        minSdk = libs.versions.android.min.sdk.get().toInt()
         targetSdk = libs.versions.android.target.sdk.get().toInt()
         applicationId = "com.rcl.nextshiki.androidApp"
         versionCode = 1

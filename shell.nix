@@ -4,7 +4,8 @@ let
   inherit (pkgs) lib;
   versions = (builtins.fromTOML (builtins.readFile ./gradle/libs.versions.toml)).versions;
   jdk = pkgs."jdk${versions.java}";
-  androidApi = versions.android-compile-sdk;
+  androidMinor = versions.android-compile-sdk-minor or null;
+  androidApi = versions.android-compile-sdk + lib.optionalString (androidMinor != null) ".${androidMinor}";
   buildTools = versions.android-build-tools;
   androidSdk = (pkgs.androidenv.composeAndroidPackages {
     platformVersions = [ androidApi ];
@@ -39,7 +40,7 @@ pkgs.mkShell {
 
     if [ ! -f "$ANDROID_HOME/platforms/android-${androidApi}/android.jar" ] ||
        [ ! -d "$ANDROID_HOME/build-tools/${buildTools}" ]; then
-      printf '%s\n' "Nextshiki needs Android SDK Platform ${androidApi} and Build Tools ${buildTools} in $ANDROID_HOME." >&2
+      printf '%s\n' "Android builds need SDK Platform ${androidApi} and Build Tools ${buildTools} in $ANDROID_HOME." >&2
     fi
   '' + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
     export LD_LIBRARY_PATH="${desktopLibraryPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

@@ -12,7 +12,7 @@ Client based on official API [Shikimori](https://shikimori.io/api/doc/1.0).
 ## Development setup
 
 The Gradle Wrapper pins Gradle 9.6.1. Gradle, Desktop, and Android builds use
-JDK 25. Android uses SDK Platform 36 and Build Tools 36.1.0.
+JDK 25. Android uses SDK Platform 37.1 and Build Tools 37.0.0.
 
 From the project root, run:
 
@@ -35,7 +35,12 @@ Gradle can also use a local SDK from `sdk.dir` in `local.properties`. If that
 file points to a different SDK, align the path before using the SDK from Nix.
 
 Outside Nix, set `JAVA_HOME` and your IDE's Gradle JVM to JDK 25, and
-install the same Android SDK packages.
+install the same Android SDK packages. To add them to an SDK managed by
+Android Studio, use **Tools → SDK Manager** or run its command-line tools:
+
+```sh
+sdkmanager --sdk_root="$HOME/Android/Sdk" "platforms;android-37.1" "build-tools;37.0.0"
+```
 
 ## Setup authorization
 
