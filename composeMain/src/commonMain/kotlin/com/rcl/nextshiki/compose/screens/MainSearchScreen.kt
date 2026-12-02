@@ -1,456 +1,505 @@
 package com.rcl.nextshiki.compose.screens
 
 import Nextshiki.resources.BuildConfig
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.Orientation.Horizontal
-import androidx.compose.foundation.gestures.Orientation.Vertical
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SheetState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.paging.LoadState
-import app.cash.paging.compose.LazyPagingItems
-import app.cash.paging.compose.collectAsLazyPagingItems
-import coil3.compose.AsyncImagePainter
-import coil3.compose.AsyncImagePainter.State.Empty
-import coil3.compose.AsyncImagePainter.State.Loading
-import coil3.compose.AsyncImagePainter.State.Success
-import coil3.compose.LocalPlatformContext
-import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
-import coil3.size.Size
-import com.rcl.nextshiki.SharedRes.strings.search_example
-import com.rcl.nextshiki.SharedRes.strings.search_filter
-import com.rcl.nextshiki.SharedRes.strings.text_empty
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import coil3.compose.AsyncImage
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.bottom_search
+import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.GenreCatalog
 import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.MainSearchComponent
-import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.toSearchCard
+import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.SearchCriteria
+import com.rcl.nextshiki.components.searchcomponent.mainsearchscreen.supportsGenreFilters
 import com.rcl.nextshiki.compose.LocalAnimatedVisibilityScope
-import com.rcl.nextshiki.compose.getCardColors
 import com.rcl.nextshiki.compose.getLangRes
-import com.rcl.nextshiki.compose.noRippleClickable
 import com.rcl.nextshiki.compose.withLocalSharedTransition
 import com.rcl.nextshiki.models.genres.ETriState
-import com.rcl.nextshiki.models.genres.GenreWithState
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
-import com.rcl.nextshiki.models.searchobject.SearchListItem
 import com.rcl.nextshiki.models.searchobject.SearchType
+import com.rcl.nextshiki.score_in_object
+import com.rcl.nextshiki.search_apply
+import com.rcl.nextshiki.search_cancel
+import com.rcl.nextshiki.search_clear
+import com.rcl.nextshiki.search_example
+import com.rcl.nextshiki.search_exclude
+import com.rcl.nextshiki.search_filter
+import com.rcl.nextshiki.search_include
+import com.rcl.nextshiki.search_load_error
+import com.rcl.nextshiki.search_no_results
+import com.rcl.nextshiki.search_retry
+import com.rcl.nextshiki.text_empty
 import com.rcl.nextshiki.utils.getValidImageUrl
-import dev.icerock.moko.resources.compose.stringResource
-import kotlinx.coroutines.launch
+import com.rcl.nextshiki.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_check
+import com.rcl.nextshiki.compose.resources.ic_close
+import com.rcl.nextshiki.compose.resources.ic_image
+import com.rcl.nextshiki.compose.resources.ic_search
+import com.rcl.nextshiki.compose.resources.ic_star
+import com.rcl.nextshiki.compose.resources.ic_tune
+import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainSearchScreen(mainSearchComponent: MainSearchComponent) {
-    val vm = mainSearchComponent.vm
-    val currentLang by vm.languageRepo.localeVar.collectAsState()
-    val typeList = vm.typeList
-    val coroutineScope = rememberCoroutineScope()
-    val text by vm.text.collectAsState()
-    val genreList by vm.genresList.collectAsState()
+fun MainSearchScreen(component: MainSearchComponent, selection: SearchCardModel? = null) {
+    val vm = component.vm
+    val language by vm.languageRepo.localeVar.collectAsState()
     val currentType by vm.currentType.collectAsState()
-    val verticalScrollState = rememberLazyStaggeredGridState()
-    val sheetState = rememberModalBottomSheetState()
+    val criteria by vm.criteria.collectAsState()
+    val filterSelections by vm.filters.collectAsState()
+    val list = vm.pagingDataFlow.collectAsLazyPagingItems()
+    var showFilters by rememberSaveable { mutableStateOf(false) }
 
-    // Получаем поток данных пагинации
-    val searchList = vm.pagingDataFlow.collectAsLazyPagingItems()
-
-    Column(modifier = Modifier.padding(horizontal = 10.dp)) {
-        CustomSearchBar(
-            text = text,
-            onValueChange = vm::onSearchBarValueChange
-        )
-        TypeRow(
-            changeStateSheet = {
-                sheetState.show()
-            },
-            typeList = typeList,
-            currentType = currentType,
-            onClick = { type ->
-                vm.updateType(type)
-                coroutineScope.launch { verticalScrollState.scrollToItem(0) }
-            }
-        )
-        SearchResult(
-            currentType = currentType,
-            navigateToSearchedObject = mainSearchComponent::navigateToSearchedObject,
-            searchList = searchList,
-            verticalScrollState = verticalScrollState,
-            langCode = currentLang,
-        )
-        AnimatedVisibility(sheetState.isVisible) {
-            GenreSelectionBottomSheet(
-                genres = genreList,
-                onGenreStateChanged = { item, state ->
-                    vm.genreItemUpdateState(state = state, genre = item)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        val availableWidth = maxWidth
+        val gutter = if (availableWidth >= 1720.dp) 32.dp else if (availableWidth >= 700.dp) 24.dp else 16.dp
+        val roomy = availableWidth >= 1720.dp
+        val gap = if (roomy) 20.dp else 12.dp
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(SharedRes.strings.bottom_search),
+                        Modifier.padding(start = gutter - 16.dp).semantics { heading() },
+                        style = if (roomy) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                    )
                 },
-                sheetState = sheetState
+                windowInsets = WindowInsets(0),
             )
-        }
-    }
-}
-
-@Composable
-private fun SearchResult(
-    langCode: String,
-    verticalScrollState: LazyStaggeredGridState,
-    searchList: LazyPagingItems<SearchListItem>,
-    currentType: SearchType,
-    navigateToSearchedObject: (SearchCardModel, SearchType) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    LazyVerticalStaggeredGrid(
-        modifier = Modifier.draggable(
-            orientation = Vertical,
-            state = rememberDraggableState { delta ->
-                scope.launch {
-                    verticalScrollState.scrollBy(-delta)
-                }
-            },
-        ),
-        columns = StaggeredGridCells.Adaptive(minSize = 150.dp),
-        state = verticalScrollState,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalItemSpacing = 8.dp,
-    ) {
-        items(searchList.itemCount) { index ->
-            val listItem = searchList[index]
-            listItem?.let {
-                SearchCardLoad(
-                    item = it.toSearchCard(type = currentType),
-                    currentType = currentType,
-                    navigateToSearchedObject = navigateToSearchedObject,
-                    langCode = langCode
-                )
-            }
-        }
-        searchList.apply {
-            when (loadState.append) {
-                is LoadState.Loading -> {
-                    item {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        )
-                    }
-                }
-                is LoadState.Error -> {
-                    item {
-                        Text(
-                            text = "Error loading data",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                else -> {}
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchCardLoad(
-    langCode: String,
-    item: SearchCardModel,
-    currentType: SearchType,
-    navigateToSearchedObject: (SearchCardModel, SearchType) -> Unit
-) {
-    val url = getValidImageUrl(image = item.image, BuildConfig.DOMAIN)
-    if (url != null) {
-        val painter = rememberAsyncImagePainter(
-            ImageRequest
-                .Builder(LocalPlatformContext.current)
-                .data(url)
-                .size(Size.ORIGINAL)
-                .build()
-        )
-        val painterState by painter.state.collectAsState()
-        when (painterState) {
-            is Success -> {
-                SearchCard(
-                    modifier = Modifier
-                        .noRippleClickable {
-                            navigateToSearchedObject(
-                                item,
-                                currentType
-                            )
-                        },
-                    painter = painter,
-                    name = item.russian?.let {
-                        item.english?.let { english ->
-                            getLangRes(
-                                currentCode = langCode,
-                                russian = it,
-                                english = english
+            Column(Modifier.fillMaxWidth().padding(horizontal = gutter)) {
+                Row(
+                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SearchInput(vm, Modifier.weight(1f))
+                    if (currentType.supportsGenreFilters) {
+                        val count = filterSelections[currentType]?.size ?: 0
+                        FilledTonalButton(
+                            onClick = {
+                                vm.loadGenres()
+                                showFilters = true
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
+                            Icon(vectorResource(Res.drawable.ic_tune), null, Modifier.size(18.dp))
+                            Text(
+                                stringResource(SharedRes.strings.search_filter) + if (count > 0) " ($count)" else "",
+                                Modifier.padding(start = 6.dp),
                             )
                         }
-                    }?: stringResource(text_empty),
-                    id = item.id
+                    }
+                }
+                FlowRow(
+                    Modifier.padding(top = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SearchType.entries.forEach { type ->
+                        FilterChip(
+                            selected = currentType == type,
+                            onClick = { vm.updateType(type) },
+                            label = { Text(stringResource(type.stringResource)) },
+                            leadingIcon = if (currentType == type) {
+                                { Icon(vectorResource(Res.drawable.ic_check), null, Modifier.size(16.dp)) }
+                            } else null,
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            key(criteria) {
+                SearchResults(
+                    criteria, list, language, availableWidth, gutter, gap, roomy,
+                    selection = selection,
+                    onOpen = { item -> component.navigateToSearchedObject(item, item.searchType) },
+                    modifier = Modifier.weight(1f),
                 )
             }
-
-            is Empty -> {
-                Card(modifier = Modifier.aspectRatio(1f)) {
-                    Text("State is empty")
-                }
-            }
-
-            is AsyncImagePainter.State.Error -> {
-                Card(modifier = Modifier.aspectRatio(1f)) {
-                    Text("State is error - ${(painter.state.value as AsyncImagePainter.State.Error).result}")
-                }
-            }
-
-            is Loading -> {
-                Card(modifier = Modifier.aspectRatio(1f)) {
-                    CircularProgressIndicator(modifier = Modifier.fillMaxSize())
-                }
-            }
         }
+    }
 
+    if (showFilters && currentType.supportsGenreFilters) {
+        val genres by vm.genres.collectAsState()
+        GenreDialog(
+            genres = genres,
+            type = currentType,
+            selection = filterSelections[currentType].orEmpty(),
+            language = language,
+            retry = vm::loadGenres,
+            dismiss = { showFilters = false },
+            apply = {
+                vm.applyFilters(currentType, it)
+                showFilters = false
+            },
+        )
     }
 }
 
 @Composable
-private fun CustomSearchBar(text: String, onValueChange: (String) -> Unit) {
+private fun SearchInput(vm: MainSearchComponent.MainSearchViewModel, modifier: Modifier) {
+    val text by vm.text.collectAsState()
+    val focus = LocalFocusManager.current
     OutlinedTextField(
-        placeholder = { Text(text = stringResource(search_example)) },
-        modifier = Modifier.fillMaxWidth(),
         value = text,
-        onValueChange = onValueChange
+        onValueChange = vm::onSearchBarValueChange,
+        modifier = modifier,
+        placeholder = { Text(stringResource(SharedRes.strings.search_example)) },
+        singleLine = true,
+        leadingIcon = { Icon(vectorResource(Res.drawable.ic_search), null) },
+        trailingIcon = if (text.isNotEmpty()) {
+            {
+                IconButton(onClick = { vm.onSearchBarValueChange("") }) {
+                    Icon(vectorResource(Res.drawable.ic_close), stringResource(SharedRes.strings.search_clear))
+                }
+            }
+        } else null,
+        shape = MaterialTheme.shapes.extraLarge,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
     )
 }
 
 @Composable
-private fun TypeRow(
-    changeStateSheet: suspend () -> Unit,
-    typeList: List<SearchType>,
-    currentType: SearchType,
-    onClick: (SearchType) -> Unit
+private fun SearchResults(
+    criteria: SearchCriteria,
+    results: LazyPagingItems<SearchCardModel>,
+    language: String,
+    availableWidth: Dp,
+    gutter: Dp,
+    gap: Dp,
+    roomy: Boolean,
+    selection: SearchCardModel?,
+    onOpen: (SearchCardModel) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val genreRowState = rememberLazyListState()
-    LazyRow(
-        state = genreRowState,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .draggable(
-                orientation = Horizontal,
-                state = rememberDraggableState { delta ->
-                    scope.launch {
-                        genreRowState.scrollBy(-delta)
-                    }
-                },
-            ),
-    ) {
-        item(key = "filterCard") {
-            FilterCard(changeStateSheet = changeStateSheet)
-        }
-        items(typeList, key = { item -> item.ordinal }) { type ->
-            TypeCard(
-                type = type,
-                selected = currentType == type,
-                onClick = { onClick(type) }
-            )
+    val refresh = results.loadState.refresh
+    val append = results.loadState.append
+    val snapshot = results.itemSnapshotList
+    val count = snapshot.size
+    val ratio = if (criteria.type.supportsGenreFilters) 0.75f else 1f
+    val minTile = if (roomy) 212.dp else 144.dp
+    val columns = remember(minTile) { GridCells.Adaptive(minTile) }
+    val placeholderCount = with(LocalDensity.current) {
+        val contentWidth = (availableWidth.roundToPx() - 2 * gutter.roundToPx()).coerceAtLeast(0)
+        2 * with(columns) { calculateCrossAxisCellSizes(contentWidth, gap.roundToPx()).size }
+    }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(results, gridState, criteria.needsQuery) {
+        if (criteria.needsQuery) return@LaunchedEffect
+        snapshotFlow {
+            val loadState = results.loadState
+            val lastIndex = results.itemCount - 1
+            val appendState = loadState.append
+            if (lastIndex >= 0 &&
+                loadState.refresh is LoadState.NotLoading &&
+                appendState is LoadState.NotLoading && !appendState.endOfPaginationReached &&
+                gridState.layoutInfo.visibleItemsInfo.any { it.index == lastIndex && it.contentType == "result" }
+            ) lastIndex else null
+        }.collect { index ->
+            if (index != null && index < results.itemCount) {
+                results[index]
+            }
         }
     }
-}
-
-@Composable
-private fun FilterCard(
-    changeStateSheet: suspend () -> Unit
-) {
-    val coroutineScope = rememberCoroutineScope()
-    Card(
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .noRippleClickable {
-                coroutineScope.launch {
-                    changeStateSheet()
+    LazyVerticalGrid(
+        columns = columns,
+        modifier = modifier.fillMaxWidth(),
+        state = gridState,
+        contentPadding = PaddingValues(horizontal = gutter, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        if (criteria.needsQuery) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SearchMessage(stringResource(SharedRes.strings.search_example))
+            }
+        } else if (count == 0) {
+            when (refresh) {
+                LoadState.Loading -> items(placeholderCount, contentType = { "placeholder" }) { index ->
+                    ResultPlaceholder(ratio, roomy, announceLoading = index == 0)
                 }
-            },
-        colors = getCardColors(true)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Tune, contentDescription = "Filter icon",
-                modifier = Modifier.padding(horizontal = 10.dp),
-            )
-            Text(
-                modifier = Modifier
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                text = stringResource(search_filter)
-            )
+                is LoadState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
+                    SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
+                }
+                else -> item(span = { GridItemSpan(maxLineSpan) }) {
+                    SearchMessage(stringResource(SharedRes.strings.search_no_results))
+                }
+            }
+        } else {
+            if (refresh is LoadState.Loading) {
+                item("refresh", span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            }
+            items(count, key = { index ->
+                val item = snapshot[index]
+                "${item?.searchType}:${item?.id}:$index"
+            }, contentType = { "result" }) { index ->
+                val item = snapshot[index]
+                if (item != null) {
+                    val isSelected = selection != null && selection.id == item.id && selection.searchType == item.searchType
+                    ResultCard(item, language, roomy, isSelected) { onOpen(item) }
+                }
+            }
+            if (refresh is LoadState.Error || append is LoadState.Error) {
+                item("error", span = { GridItemSpan(maxLineSpan) }) {
+                    SearchMessage(stringResource(SharedRes.strings.search_load_error), results::retry)
+                }
+            } else if (append is LoadState.Loading) {
+                items(placeholderCount, key = { "append-$it" }, contentType = { "placeholder" }) { index ->
+                    ResultPlaceholder(ratio, roomy, announceLoading = index == 0)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TypeCard(
-    type: SearchType,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .noRippleClickable(onClick),
-        colors = getCardColors(selected)
+private fun SearchMessage(message: String, retry: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (retry != null) TextButton(onClick = retry) { Text(stringResource(SharedRes.strings.search_retry)) }
+    }
+}
+
+@Composable
+private fun ResultPlaceholder(ratio: Float, roomy: Boolean, announceLoading: Boolean) {
+    val titleStyle = if (roomy) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+    val titleHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() } * 2 + 24.dp
+    Surface(
+        modifier = Modifier.clearAndSetSemantics {
+            if (announceLoading) progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Text(
-            modifier = Modifier
-                .padding(vertical = 5.dp, horizontal = 20.dp),
-            text = stringResource(type.stringResource)
-        )
+        Column {
+            Spacer(Modifier.fillMaxWidth().aspectRatio(ratio).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            Spacer(Modifier.height(titleHeight))
+        }
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun SearchCard(
-    modifier: Modifier = Modifier,
-    painter: Painter,
-    name: String,
-    id: Int
+private fun ResultCard(
+    item: SearchCardModel,
+    language: String,
+    roomy: Boolean,
+    isSelected: Boolean,
+    onOpen: () -> Unit,
 ) {
-    withLocalSharedTransition {
-        Card(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-        ) {
-            Column {
-                Image(
-                    painter = painter,
-                    contentDescription = "Search card preview image",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(15.dp))
-                        .sharedBounds(
-                            rememberSharedContentState("searched_card_${id}_image"),
-                            LocalAnimatedVisibilityScope.current
-                        )
-                )
-                Text(
-                    text = name,
-                    softWrap = true,
-                    maxLines = 2,
-                    minLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(12.dp)
-                        .sharedBounds(
-                            rememberSharedContentState("searched_card_${id}_name"),
-                            LocalAnimatedVisibilityScope.current
-                        )
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun GenreSelectionBottomSheet(
-    genres: List<GenreWithState>,
-    onGenreStateChanged: (GenreWithState, ETriState) -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState()
-) {
-    val coroutineScope = rememberCoroutineScope()
-    ModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = {
-            coroutineScope.launch {
-                sheetState.hide()
-            }
-        },
-        content = {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(150.dp)
+    val url = remember(item.image) { getValidImageUrl(item.image, BuildConfig.DOMAIN) }
+    val english = item.english.orEmpty().ifBlank { item.russian.orEmpty() }
+    val name = getLangRes(language, english = english, russian = item.russian.orEmpty().ifBlank { english })
+    val colors = MaterialTheme.colorScheme
+    val ratio = if (item.searchType.supportsGenreFilters) 0.75f else 1f
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth().semantics { selected = isSelected },
+        shape = MaterialTheme.shapes.medium,
+        border = if (isSelected) BorderStroke(2.dp, colors.primary) else null,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) colors.secondaryContainer else colors.surfaceContainerLow,
+            contentColor = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
+        ),
+    ) {
+        withLocalSharedTransition {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(ratio).sharedBounds(
+                    rememberSharedContentState("searched_card_${item.id}_image"),
+                    LocalAnimatedVisibilityScope.current,
+                ).background(colors.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
             ) {
-                items(genres, key = { it.obj.id ?: 0 }) { genreWithState ->
-                    GenreItem(genreWithState) { newState ->
-                        onGenreStateChanged(genreWithState, newState)
+                Icon(vectorResource(Res.drawable.ic_image), null, tint = colors.onSurfaceVariant)
+                if (url != null) {
+                    AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                val score = item.score?.takeIf { it.toDoubleOrNull()?.let { value -> value > 0 && value <= 10 } == true }
+                if (score != null && item.searchType.supportsGenreFilters) {
+                    val scoreLabel = stringResource(SharedRes.strings.score_in_object)
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            .clearAndSetSemantics { contentDescription = "$scoreLabel $score" },
+                        shape = MaterialTheme.shapes.small,
+                        color = colors.inverseSurface,
+                        contentColor = colors.inverseOnSurface,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(vectorResource(Res.drawable.ic_star), null, Modifier.size(14.dp))
+                            Text(score, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
-        }
-    )
-}
-
-@Composable
-fun GenreItem(genreWithState: GenreWithState, onStateChanged: (ETriState) -> Unit) {
-    Card {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .noRippleClickable {
-                    onStateChanged(genreWithState.state.next())
-                }
-                .padding(8.dp)
-        ) {
-            genreWithState.obj.name?.let { Text(text = it) }
-            Spacer(Modifier.weight(1f))
-            TriStateCheckbox(
-                state = genreWithState.state.toToggleableState(),
-                onClick = { onStateChanged(genreWithState.state.next()) },
-                modifier = Modifier.padding(end = 8.dp)
+            Text(
+                name.ifBlank { stringResource(SharedRes.strings.text_empty) },
+                modifier = Modifier.padding(12.dp).sharedBounds(
+                    rememberSharedContentState("searched_card_${item.id}_name"),
+                    LocalAnimatedVisibilityScope.current,
+                ),
+                style = if (roomy) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-private fun ETriState.toToggleableState(): ToggleableState {
-    return when (this) {
-        ETriState.NONE -> ToggleableState.Indeterminate
-        ETriState.ON -> ToggleableState.On
-        ETriState.OFF -> ToggleableState.Off
+@Composable
+private fun GenreDialog(
+    genres: GenreCatalog,
+    type: SearchType,
+    selection: Map<Int, ETriState>,
+    language: String,
+    retry: () -> Unit,
+    dismiss: () -> Unit,
+    apply: (Map<Int, ETriState>) -> Unit,
+) {
+    var draft by remember(type, selection) { mutableStateOf(selection) }
+    Dialog(onDismissRequest = dismiss) {
+        Surface(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    stringResource(SharedRes.strings.search_filter),
+                    Modifier.padding(bottom = 12.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                when (genres) {
+                    GenreCatalog.Idle, GenreCatalog.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    GenreCatalog.Failed -> SearchMessage(stringResource(SharedRes.strings.search_load_error), retry)
+                    is GenreCatalog.Ready -> {
+                        val choices = remember(genres, type) {
+                            val expected = if (type == SearchType.Anime) "anime" else "manga"
+                            genres.items.filter { genre ->
+                                val kind = (genre.entryType ?: genre.kind)?.lowercase()
+                                kind != "anime" && kind != "manga" || kind == expected
+                            }
+                        }
+                        if (choices.isEmpty()) SearchMessage(stringResource(SharedRes.strings.search_no_results))
+                        else LazyColumn(Modifier.heightIn(max = 440.dp).weight(1f, fill = false)) {
+                            items(choices, key = { requireNotNull(it.id) }) { genre ->
+                                val id = requireNotNull(genre.id)
+                                val name = genre.name ?: genre.russian.orEmpty()
+                                GenreChoice(
+                                    getLangRes(language, russian = genre.russian ?: name, english = name),
+                                    draft[id] ?: ETriState.NONE,
+                                ) { state -> draft = if (draft[id] == state) draft - id else draft + (id to state) }
+                            }
+                        }
+                    }
+                }
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (draft.isNotEmpty()) TextButton(onClick = { draft = emptyMap() }) {
+                        Text(stringResource(SharedRes.strings.search_clear))
+                    }
+                    TextButton(onClick = dismiss) { Text(stringResource(SharedRes.strings.search_cancel)) }
+                    FilledTonalButton(onClick = { apply(draft) }, enabled = draft != selection) {
+                        Text(stringResource(SharedRes.strings.search_apply))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreChoice(name: String, state: ETriState, change: (ETriState) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(name, style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state == ETriState.ON,
+                onClick = { change(ETriState.ON) },
+                label = { Text(stringResource(SharedRes.strings.search_include)) },
+            )
+            FilterChip(
+                selected = state == ETriState.OFF,
+                onClick = { change(ETriState.OFF) },
+                label = { Text(stringResource(SharedRes.strings.search_exclude)) },
+            )
+        }
     }
 }

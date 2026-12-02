@@ -28,18 +28,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.materialkolor.ktx.harmonize
-import com.rcl.nextshiki.SharedRes.strings.profile_charts
-import com.rcl.nextshiki.SharedRes.strings.profile_rating
-import com.rcl.nextshiki.SharedRes.strings.profile_scores
-import com.rcl.nextshiki.SharedRes.strings.profile_statuses
-import com.rcl.nextshiki.SharedRes.strings.profile_types
-import com.rcl.nextshiki.SharedRes.strings.search_anime
-import com.rcl.nextshiki.SharedRes.strings.search_manga
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.profile_charts
+import com.rcl.nextshiki.profile_rating
+import com.rcl.nextshiki.profile_scores
+import com.rcl.nextshiki.profile_statuses
+import com.rcl.nextshiki.profile_types
+import com.rcl.nextshiki.search_anime
+import com.rcl.nextshiki.search_manga
 import com.rcl.nextshiki.compose.VerticalRoundedCornerShape
 import com.rcl.nextshiki.compose.noRippleClickable
 import com.rcl.nextshiki.models.searchobject.users.Stats
 import dev.icerock.moko.resources.StringResource
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
 import kotlin.math.roundToInt
 
 @Composable
@@ -50,7 +51,7 @@ fun ChartList(stats: Stats?) {
             modifier = Modifier.padding(10.dp)
         ) {
             Text(
-                stringResource(profile_charts),
+                stringResource(SharedRes.strings.profile_charts),
                 style = MaterialTheme.typography.headlineSmall
             )
             ChartRow(
@@ -58,7 +59,7 @@ fun ChartList(stats: Stats?) {
                     top = 20.dp,
                     bottom = 4.dp
                 ),
-                typeTitle = profile_scores,
+                typeTitle = SharedRes.strings.profile_scores,
                 animeChart = stats?.scores?.anime
                     ?.toChartElement({ it.name }, { it.value })
                     ?: emptyList(),
@@ -68,7 +69,7 @@ fun ChartList(stats: Stats?) {
             )
             ChartRow(
                 shape = RoundedCornerShape(4.dp),
-                typeTitle = profile_statuses,
+                typeTitle = SharedRes.strings.profile_statuses,
                 animeChart = stats?.statuses?.anime
                     ?.toChartElement({ it.name }, { it.size })
                     ?: emptyList(),
@@ -78,7 +79,7 @@ fun ChartList(stats: Stats?) {
             )
             ChartRow(
                 shape = RoundedCornerShape(4.dp),
-                typeTitle = profile_types,
+                typeTitle = SharedRes.strings.profile_types,
                 animeChart = stats?.types?.anime
                     ?.toChartElement({ it.name }, { it.value })
                     ?: emptyList(),
@@ -91,7 +92,7 @@ fun ChartList(stats: Stats?) {
                     top = 4.dp,
                     bottom = 20.dp
                 ),
-                typeTitle = profile_rating,
+                typeTitle = SharedRes.strings.profile_rating,
                 animeChart = stats?.ratings?.anime
                     ?.toChartElement({ it.name }, { it.value })
                     ?: emptyList(),
@@ -133,14 +134,14 @@ private fun ChartRow(
                             ProfileChartElement(
                                 anime = animeChart,
                                 modifier = Modifier.weight(1f).padding(5.dp),
-                                title = search_anime
+                                title = SharedRes.strings.search_anime
                             )
                         }
                         if (mangaChart.isNotEmpty()) {
                             ProfileChartElement(
                                 anime = mangaChart,
                                 modifier = Modifier.weight(1f).padding(5.dp),
-                                title = search_manga
+                                title = SharedRes.strings.search_manga
                             )
                         }
                     }

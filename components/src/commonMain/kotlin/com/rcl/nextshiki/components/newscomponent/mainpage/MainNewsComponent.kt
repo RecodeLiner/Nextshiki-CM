@@ -2,12 +2,13 @@ package com.rcl.nextshiki.components.newscomponent.mainpage
 
 import Nextshiki.resources.BuildConfig
 import com.arkivanov.decompose.ComponentContext
-import com.arkivanov.decompose.DelicateDecomposeApi
-import com.arkivanov.decompose.router.stack.StackNavigation
-import com.arkivanov.decompose.router.stack.pushNew
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
 import com.arkivanov.essenty.lifecycle.doOnCreate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.asStateFlow
 import com.rcl.nextshiki.components.IWebUri
 import com.rcl.nextshiki.components.RootComponent
 import com.rcl.nextshiki.components.RootComponent.TopLevelConfiguration.MainScreenConfiguration.NewsPageConfiguration
@@ -26,16 +27,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Clock
+import kotlin.time.Instant
 
-@OptIn(DelicateDecomposeApi::class)
+sealed interface HomeSection<out T> {
+    data object Loading : HomeSection<Nothing>
+    data object Failed : HomeSection<Nothing>
+    data class Ready<T>(val items: List<T>) : HomeSection<T>
+}
+
 class MainNewsComponent(
     context: ComponentContext,
-    val navigator: StackNavigation<RootComponent.TopLevelConfiguration>
+    private val openDetail: (RootComponent.TopLevelConfiguration) -> Unit
 ) : ComponentContext by context, IWebUri {
     override val currentLink = MutableStateFlow("${BuildConfig.DOMAIN}/forum/news")
 
@@ -44,9 +48,11 @@ class MainNewsComponent(
     class MainNewsViewModel() : InstanceKeeper.Instance {
         private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
         val languageRepo: LanguageRepo = LanguageModule.langRepo
-        val topicsList = MutableStateFlow<List<HotTopics>>(emptyList())
-        val cardList = MutableStateFlow<List<CardElement>>(emptyList())
-        private val coroutine = CoroutineScope(Dispatchers.IO)
+        private val topicsState = MutableStateFlow<HomeSection<HotTopics>>(HomeSection.Loading)
+        private val calendarState = MutableStateFlow<HomeSection<CardElement>>(HomeSection.Loading)
+        val topics = topicsState.asStateFlow()
+        val calendar = calendarState.asStateFlow()
+        private val coroutine = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun getCurrentTime(
             time: String,
@@ -54,53 +60,62 @@ class MainNewsComponent(
         ): Int {
             val eventInstant = Instant.parse(time)
             val duration = eventInstant.minus(timeInstance)
-            return duration.inWholeHours.toInt()
+            return if (duration.isNegative()) -1 else duration.inWholeHours.toInt()
         }
 
         fun onCreate() {
-            coroutine.launch {
-                val calendarList = ktorRepository.getCalendar()
-                val newsList = ktorRepository.getTopics(forum = ForumType.News)
+            load(calendarState, ::loadCalendar)
+            load(topicsState, ::loadTopics)
+        }
 
-                withContext(Dispatchers.Main) {
-                    calendarList.forEach { model ->
-                        model.anime?.id?.let { id ->
-                            model.anime!!.name?.let { animeName ->
-                                model.nextEpisodeAt?.let { nextEpisodeAt ->
-                                    model.anime!!.russian?.let { russian ->
-                                        CardElement(
-                                            id = id,
-                                            name = animeName,
-                                            russian = russian,
-                                            imageLink = getValidUrlByLink(
-                                                model.anime!!.image?.preview!!,
-                                                domain = BuildConfig.DOMAIN
-                                            ),
-                                            nextEpisodeAt = nextEpisodeAt
-                                        )
-                                    }
-                                }
-                            }
-                        }?.let { card ->
-                            cardList.update {
-                                it + card
-                            }
-                        }
-                    }
-                    topicsList.update {
-                        it + newsList
-                    }
+        fun retryCalendar() = retry(calendarState, ::loadCalendar)
+
+        fun retryTopics() = retry(topicsState, ::loadTopics)
+
+        override fun onDestroy() {
+            coroutine.cancel()
+        }
+
+        private suspend fun loadTopics() = ktorRepository.getTopics(forum = ForumType.News)
+
+        private suspend fun loadCalendar() = ktorRepository.getCalendar().mapNotNull { model ->
+            val anime = model.anime ?: return@mapNotNull null
+            val id = anime.id ?: return@mapNotNull null
+            val name = anime.name ?: anime.russian ?: return@mapNotNull null
+            val nextEpisodeAt = model.nextEpisodeAt ?: return@mapNotNull null
+            if (Instant.parseOrNull(nextEpisodeAt) == null) return@mapNotNull null
+            CardElement(
+                id = id,
+                name = name,
+                russian = anime.russian ?: name,
+                imageLink = anime.image?.preview?.let { getValidUrlByLink(it, BuildConfig.DOMAIN) }.orEmpty(),
+                nextEpisodeAt = nextEpisodeAt,
+            )
+        }.distinctBy { it.id }
+
+        private fun <T> retry(state: MutableStateFlow<HomeSection<T>>, fetch: suspend () -> List<T>) {
+            if (state.compareAndSet(HomeSection.Failed, HomeSection.Loading)) load(state, fetch)
+        }
+
+        private fun <T> load(state: MutableStateFlow<HomeSection<T>>, fetch: suspend () -> List<T>) {
+            coroutine.launch {
+                state.value = try {
+                    HomeSection.Ready(fetch())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    HomeSection.Failed
                 }
             }
         }
     }
 
     fun navigateToNews(topic: HotTopics) {
-        navigator.pushNew(NewsPageConfiguration(topic))
+        openDetail(NewsPageConfiguration(topic))
     }
 
     fun navigateToCard(id: Int, contentType: SearchType = SearchType.Anime) {
-        navigator.pushNew(
+        openDetail(
             SearchedElementConfiguration(
                 contentType = contentType,
                 cardModel = SearchCardModel(id = id, searchType = contentType)

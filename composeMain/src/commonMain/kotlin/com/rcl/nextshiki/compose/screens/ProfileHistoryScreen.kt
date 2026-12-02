@@ -1,8 +1,6 @@
 package com.rcl.nextshiki.compose.screens
 
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -10,9 +8,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.rcl.nextshiki.SharedRes.strings.history_page
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.history_page
 import com.rcl.nextshiki.components.profilecomponent.historypage.ProfileHistoryComponent
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_arrow_back
+import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,13 +28,13 @@ fun ProfileHistoryScreen(profileHistoryComponent: ProfileHistoryComponent) {
                         onClick = profileHistoryComponent::navigateBack
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = vectorResource(Res.drawable.ic_arrow_back),
                             contentDescription = "Back Icon"
                         )
                     }
                 },
                 title = {
-                    Text(text = stringResource(history_page))
+                    Text(text = stringResource(SharedRes.strings.history_page))
                 }
             )
         }

@@ -1,6 +1,12 @@
 package com.rcl.nextshiki.models.searchobject
 
 import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.search_anime
+import com.rcl.nextshiki.search_characters
+import com.rcl.nextshiki.search_manga
+import com.rcl.nextshiki.search_people
+import com.rcl.nextshiki.search_ranobe
+import com.rcl.nextshiki.search_users
 import dev.icerock.moko.resources.StringResource
 
 enum class SearchType(val stringResource: StringResource, val apiPath: String) {

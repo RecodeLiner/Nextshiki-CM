@@ -9,26 +9,37 @@ kotlin {
     jvm()
     android {
         namespace = "com.rcl.nextshiki.composemain"
+        androidResources.enable = true
     }
     sourceSets {
         commonMain.dependencies {
             implementation(project(":components"))
-            implementation(libs.windowSize)
-            implementation(compose.runtime)
-            implementation(compose.material3)
-            implementation(libs.material.icons.extended)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.material3)
             implementation(libs.decompose.compose)
-            implementation(libs.decompose.comp.experimtental)
             implementation(libs.bundles.coil)
             implementation(libs.materialKolor)
-            implementation(libs.bundles.kmpalette)
+            implementation(libs.kmpalette.core)
             implementation(libs.rich.text)
             implementation(libs.bundles.moko)
-            implementation(libs.paging.compose.common)
+            implementation(libs.paging.compose)
+            implementation(libs.compose.resources)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
-            implementation(compose.desktop.common)
         }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "com.rcl.nextshiki.compose.resources"
+}
+
+compose {
+    dependencyCompatibility {
+        // Coil 3.6.3 still declares Skiko 0.150.1. Desktop image decoding was checked with 0.156.1.
+        exclude("io.coil-kt.coil3")
     }
 }

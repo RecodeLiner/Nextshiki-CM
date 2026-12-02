@@ -7,11 +7,11 @@ import Nextshiki.resources.BuildConfig.CLIENT_SECRET_DESK
 import Nextshiki.resources.BuildConfig.REDIRECT_URI
 import Nextshiki.resources.BuildConfig.REDIRECT_URI_DESK
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.DecomposeSettings
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.active
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.pop
-import com.arkivanov.decompose.router.stack.pushToFront
 import com.arkivanov.essenty.instancekeeper.InstanceKeeper
 import com.arkivanov.essenty.instancekeeper.getOrCreate
 import com.arkivanov.essenty.lifecycle.doOnStart
@@ -35,14 +35,21 @@ import com.rcl.nextshiki.utils.Platform
 import com.rcl.nextshiki.utils.getCurrentPlatform
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 class RootComponent(context: ComponentContext) : ComponentContext by context, IWebUri {
+    init {
+        DecomposeSettings.settings = DecomposeSettings.settings.copy(duplicateConfigurationsEnabled = true)
+    }
+
     val vm = instanceKeeper.getOrCreate { RootViewModel() }
     private val navigator = StackNavigation<TopLevelConfiguration>()
 
@@ -61,7 +68,10 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
     }
 
     class RootViewModel : InstanceKeeper.Instance {
-        val viewModelScope = CoroutineScope(Dispatchers.IO)
+        private val sessionErrorHandler = CoroutineExceptionHandler { _, _ ->
+            Napier.w("Could not restore the Shikimori session")
+        }
+        private val viewModelScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + sessionErrorHandler)
         private val ktorRepository: KtorRepository = RepositoryModule.getKtorRepository()
         private val settings: ISettingsRepo = SettingsModuleObject.settingsImpl
         val languageRepo: LanguageRepo = LanguageModule.langRepo
@@ -70,10 +80,12 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
             Napier.i("Link is $link")
         }
 
-        fun updateToken() {
+        private fun restoreSession() {
             viewModelScope.launch {
+                if (RepositoryModule.token != null) return@launch
                 val platform = getCurrentPlatform()
-                val code = settings.getValue("refCode") ?: return@launch
+                val code = settings.getValue("refCode")
+                    ?.takeUnless { it.isBlank() || it == "null" } ?: return@launch
 
                 val token = ktorRepository.getToken(
                     code = code,
@@ -91,19 +103,20 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
                     },
                 )
 
-                settings.addValue(key = "refCode", value = token.refreshToken.toString())
-                if (token.accessToken != null) {
-                    RepositoryModule.token = token.accessToken
-                }
-                if (token.scope != null) {
+                if (RepositoryModule.token != null || settings.getValue("refCode") != code) return@launch
+                if (token.error == null && token.accessToken != null) {
+                    token.refreshToken?.let { settings.setValues("refCode" to it) }
                     RepositoryModule.scope = token.scope
+                    RepositoryModule.token = token.accessToken
                 }
             }
         }
 
         fun onCreate() {
-            updateToken()
+            restoreSession()
         }
+
+        override fun onDestroy() = viewModelScope.cancel()
     }
 
     fun onBack() {
@@ -111,7 +124,27 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
     }
 
     fun navigateTo(config: TopLevelConfiguration) {
-        navigator.pushToFront(config)
+        navigator.navigate(transformer = { stack -> stack.activateSection(config) }, onComplete = { _, _ -> })
+    }
+
+    private fun selectDetail(section: TopLevelConfiguration, configuration: TopLevelConfiguration) {
+        navigator.navigate(
+            transformer = { stack ->
+                if (stack.lastOrNull { it.isSectionRoot } == section) {
+                    stack.openDetail(configuration, replaceSelection = true)
+                } else stack
+            },
+            onComplete = { _, _ -> },
+        )
+    }
+
+    private fun pushDetail(source: TopLevelConfiguration, configuration: TopLevelConfiguration) {
+        navigator.navigate(
+            transformer = { stack ->
+                if (stack.lastOrNull() == source) stack.openDetail(configuration, replaceSelection = false) else stack
+            },
+            onComplete = { _, _ -> },
+        )
     }
 
     private fun createChild(
@@ -121,21 +154,22 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
         return when (config) {
             is TopLevelConfiguration.MainScreenConfiguration.MainNewsConfiguration ->
                 TopLevelChild.MainScreenChild.MainNewsChild(
-                    MainNewsComponent(context = context, navigator = navigator)
+                    MainNewsComponent(context = context, openDetail = { selectDetail(config, it) })
                 )
 
             is TopLevelConfiguration.MainScreenConfiguration.NewsPageConfiguration ->
                 TopLevelChild.MainScreenChild.NewsPageChild(
                     NewsPageComponent(
                         context = context,
-                        navigator = navigator,
-                        topic = config.topic
+                        topic = config.topic,
+                        openDetail = { pushDetail(config, it) },
+                        goBack = ::onBack
                     )
                 )
 
             is TopLevelConfiguration.SearchScreenConfiguration.MainSearchConfiguration ->
                 TopLevelChild.SearchScreenChild.MainSearchScreenChild(
-                    MainSearchComponent(context = context, navigator = navigator)
+                    MainSearchComponent(context = context, openDetail = { selectDetail(config, it) })
                 )
 
             is TopLevelConfiguration.SearchScreenConfiguration.SearchedElementConfiguration ->
@@ -144,13 +178,14 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
                         context = context,
                         contentType = config.contentType,
                         cardModel = config.cardModel,
-                        navigator = navigator
+                        openDetail = { pushDetail(config, it) },
+                        goBack = ::onBack
                     )
                 )
 
             is TopLevelConfiguration.ProfileScreenConfiguration.MainProfileConfiguration ->
                 TopLevelChild.ProfileScreenChild.MainProfileScreenChild(
-                    MainProfileComponent(context = context, navigator = navigator)
+                    MainProfileComponent(context = context, openDetail = { selectDetail(config, it) })
                 )
 
             is TopLevelConfiguration.ProfileScreenConfiguration.ProfileHistoryConfiguration ->
@@ -214,9 +249,12 @@ class RootComponent(context: ComponentContext) : ComponentContext by context, IW
             @Serializable
             data class SearchedElementConfiguration(
                 val cardModel: SearchCardModel,
-                val contentType: SearchType
+                val contentType: SearchType,
+                val origin: TopLevelType = TopLevelType.SEARCH_SCREEN,
             ) :
-                SearchScreenConfiguration
+                SearchScreenConfiguration {
+                override val topLevelType: TopLevelType get() = origin
+            }
         }
 
         @Serializable

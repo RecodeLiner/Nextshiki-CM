@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.StarRate
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +17,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_star
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun RatingBar(
@@ -75,14 +76,14 @@ fun RatingBarPreview() {
         Card {
             Column {
                 RatingBar(
-                    imageVector = Icons.Filled.StarRate,
+                    imageVector = vectorResource(Res.drawable.ic_star),
                     maxRating = 10,
                     rating = 8.5f,
                     iconSize = 24.dp,
                     extraInternalIconPadding = 4.dp,
                 )
                 RatingBar(
-                    imageVector = Icons.Filled.StarRate,
+                    imageVector = vectorResource(Res.drawable.ic_star),
                     maxRating = 10,
                     rating = 8.9f,
                     iconSize = 24.dp,

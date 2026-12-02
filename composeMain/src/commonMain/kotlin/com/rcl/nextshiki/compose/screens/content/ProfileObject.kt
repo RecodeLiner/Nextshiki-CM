@@ -16,13 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,21 +43,21 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.size.Size
-import com.kmpalette.loader.rememberPainterLoader
-import com.kmpalette.rememberDominantColorState
+import com.kmpalette.extensions.painter.rememberPainterDominantColorState
 import com.materialkolor.ktx.harmonize
 import com.mohamedrejeb.richeditor.annotation.ExperimentalRichTextApi
 import com.mohamedrejeb.richeditor.model.rememberRichTextState
 import com.mohamedrejeb.richeditor.ui.material3.RichText
-import com.rcl.nextshiki.SharedRes.strings.content_name
-import com.rcl.nextshiki.SharedRes.strings.profile_about
-import com.rcl.nextshiki.SharedRes.strings.profile_add_friend
-import com.rcl.nextshiki.SharedRes.strings.profile_common_info
-import com.rcl.nextshiki.SharedRes.strings.profile_friend
-import com.rcl.nextshiki.SharedRes.strings.profile_friends
-import com.rcl.nextshiki.SharedRes.strings.profile_ignore
-import com.rcl.nextshiki.SharedRes.strings.profile_ignore_reset
-import com.rcl.nextshiki.SharedRes.strings.profile_message
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.content_name
+import com.rcl.nextshiki.profile_about
+import com.rcl.nextshiki.profile_add_friend
+import com.rcl.nextshiki.profile_common_info
+import com.rcl.nextshiki.profile_friend
+import com.rcl.nextshiki.profile_friends
+import com.rcl.nextshiki.profile_ignore
+import com.rcl.nextshiki.profile_ignore_reset
+import com.rcl.nextshiki.profile_message
 import com.rcl.nextshiki.compose.AdaptiveRow
 import com.rcl.nextshiki.compose.CommonCarouselList
 import com.rcl.nextshiki.compose.HorizontalRoundedCornerShape
@@ -73,8 +66,16 @@ import com.rcl.nextshiki.compose.noRippleClickable
 import com.rcl.nextshiki.models.searchobject.SearchCardModel
 import com.rcl.nextshiki.models.searchobject.SearchType
 import com.rcl.nextshiki.models.searchobject.users.UserObject
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
 import com.rcl.nextshiki.models.universal.Image as ImageModel
+import com.rcl.nextshiki.compose.resources.Res
+import com.rcl.nextshiki.compose.resources.ic_chat
+import com.rcl.nextshiki.compose.resources.ic_error
+import com.rcl.nextshiki.compose.resources.ic_person_add
+import com.rcl.nextshiki.compose.resources.ic_person_add_filled
+import com.rcl.nextshiki.compose.resources.ic_visibility_off
+import com.rcl.nextshiki.compose.resources.ic_visibility_off_filled
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 fun ProfileObject(
@@ -104,7 +105,7 @@ fun ProfileObject(
             item(key = "friends") {
                 CommonCarouselList(
                     navigateTo = navigateTo,
-                    title = profile_friends,
+                    title = SharedRes.strings.profile_friends,
                     carouselList = data.friendsList.subList(0, 10),
                     hasNext = data.friendsList.size > 11,
                     currentCode = currentCode,
@@ -159,7 +160,7 @@ private fun ProfileCommonInfo(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = stringResource(content_name),
+                        text = stringResource(SharedRes.strings.content_name),
                         style = MaterialTheme.typography.headlineSmall
                     )
                     russian?.let { russian ->
@@ -179,7 +180,7 @@ private fun ProfileCommonInfo(
                 }
             }
             ActionButtons(inFriends, isIgnored, friendFun, ignoreFun)
-            LastOnline(lastOnline)
+            LastOnline(lastOnline, currentCode)
         }
     }
 }
@@ -248,10 +249,10 @@ private fun ChatCard(
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.Chat,
+            imageVector = vectorResource(Res.drawable.ic_chat),
             contentDescription = "profile chat"
         )
-        Text(stringResource(profile_message), textAlign = TextAlign.Center)
+        Text(stringResource(SharedRes.strings.profile_message), textAlign = TextAlign.Center)
     }
 }
 
@@ -291,11 +292,11 @@ private fun IgnoreBlock(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = if (ignoreState) Icons.Outlined.VisibilityOff else Icons.Filled.VisibilityOff,
+                imageVector = if (ignoreState) vectorResource(Res.drawable.ic_visibility_off) else vectorResource(Res.drawable.ic_visibility_off_filled),
                 contentDescription = "profile ignore"
             )
             Text(
-                text = stringResource((if (ignoreState) profile_ignore else profile_ignore_reset)),
+                text = stringResource((if (ignoreState) SharedRes.strings.profile_ignore else SharedRes.strings.profile_ignore_reset)),
                 textAlign = TextAlign.Center
             )
         }
@@ -335,11 +336,11 @@ private fun FriendBlock(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = if (friendState) Icons.Filled.PersonAdd else Icons.Outlined.PersonAdd,
+                imageVector = if (friendState) vectorResource(Res.drawable.ic_person_add_filled) else vectorResource(Res.drawable.ic_person_add),
                 contentDescription = "profile add friend"
             )
             Text(
-                text = stringResource(if (friendState) profile_friend else profile_add_friend),
+                text = stringResource(if (friendState) SharedRes.strings.profile_friend else SharedRes.strings.profile_add_friend),
                 textAlign = TextAlign.Center
             )
         }
@@ -355,8 +356,10 @@ private fun ProfileIcon(image: ImageModel?) {
             .build()
     )
     val painterState by painter.state.collectAsState()
-    val loader = rememberPainterLoader()
-    val paletteState = rememberDominantColorState(loader = loader)
+    val paletteState = rememberPainterDominantColorState(
+        defaultColor = MaterialTheme.colorScheme.primary,
+        defaultOnColor = MaterialTheme.colorScheme.onPrimary,
+    )
     LaunchedEffect(painterState) {
         if (painterState is AsyncImagePainter.State.Success) {
             paletteState.updateFrom(painter)
@@ -382,7 +385,7 @@ private fun ProfileIcon(image: ImageModel?) {
                 }
 
                 is AsyncImagePainter.State.Error -> {
-                    Icon(imageVector = Icons.Default.Error, "Profile Icon Error")
+                    Icon(imageVector = vectorResource(Res.drawable.ic_error), "Profile Icon Error")
                 }
 
                 is AsyncImagePainter.State.Loading -> {
@@ -398,10 +401,10 @@ private fun ProfileIcon(image: ImageModel?) {
 }
 
 @Composable
-private fun LastOnline(lastOnline: String?) {
+private fun LastOnline(lastOnline: String?, language: String) {
     if (!lastOnline.isNullOrEmpty()) {
         Text(
-            text = lastOnline.capitalize(Locale.current),
+            text = lastOnline.capitalize(Locale(language)),
             modifier = Modifier.padding(start = 10.dp)
         )
     }
@@ -426,7 +429,7 @@ private fun AboutInfo(aboutHtml: String?) {
         }
         Column(modifier = Modifier.noRippleClickable { isVisible = isVisible.not() }) {
             Text(
-                text = stringResource(profile_about),
+                text = stringResource(SharedRes.strings.profile_about),
                 style = MaterialTheme.typography.headlineSmall
             )
             Card(
@@ -449,7 +452,7 @@ private fun AboutInfo(aboutHtml: String?) {
 private fun CommonInfo(commonInfo: List<String>) {
     Column {
         Text(
-            text = stringResource(profile_common_info),
+            text = stringResource(SharedRes.strings.profile_common_info),
             style = MaterialTheme.typography.headlineSmall
         )
         Card(

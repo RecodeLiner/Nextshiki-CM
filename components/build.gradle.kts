@@ -20,7 +20,6 @@ kotlin {
             api(project(":models"))
             api(project(":utils"))
             api(libs.moko.base)
-            api(libs.kotlinx.datetime)
             api(libs.decompose.base)
             api(libs.kotlinx.coroutines.core)
             api(libs.napier)

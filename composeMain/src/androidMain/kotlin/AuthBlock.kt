@@ -16,10 +16,11 @@ import androidx.compose.ui.Alignment.Companion.Center
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import com.rcl.nextshiki.SharedRes.strings.login
-import com.rcl.nextshiki.SharedRes.strings.not_logged_in
+import com.rcl.nextshiki.SharedRes
+import com.rcl.nextshiki.login
+import com.rcl.nextshiki.not_logged_in
 import com.rcl.nextshiki.components.profilecomponent.mainprofile.MainProfileComponent
-import dev.icerock.moko.resources.compose.stringResource
+import com.rcl.nextshiki.compose.stringResource
 
 @Composable
 actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
@@ -35,7 +36,7 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.align(Center), verticalArrangement = Arrangement.Center) {
             Text(
-                text = stringResource(not_logged_in)
+                text = stringResource(SharedRes.strings.not_logged_in)
             )
             Button(
                 modifier = Modifier.padding(top = 10.dp),
@@ -44,7 +45,7 @@ actual fun AuthBlock(viewModel: MainProfileComponent.MainProfileViewModel) {
                 }
             ) {
                 Text(
-                    text = stringResource(login)
+                    text = stringResource(SharedRes.strings.login)
                 )
             }
 

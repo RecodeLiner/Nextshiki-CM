@@ -1,7 +1,6 @@
 package com.rcl.nextshiki.di.settings
 
 interface ISettingsRepo {
-    fun addValue(key: String, value: String)
-    fun removeValue(key: String)
-    fun getValue(key: String): String?
+    suspend fun setValues(vararg values: Pair<String, String?>)
+    suspend fun getValue(key: String): String?
 }

@@ -16,7 +16,9 @@ kotlin {
             implementation(libs.decompose.compose)
             implementation(libs.moko.compose)
             implementation(libs.kotlinx.coroutines.swing)
-            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
         }
 
         commonTest.dependencies {
@@ -28,6 +30,7 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "MainKt"
+        jvmArgs += "--enable-native-access=ALL-UNNAMED"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Exe, TargetFormat.Msi)
@@ -47,5 +50,12 @@ compose.desktop {
 tasks.withType<Jar> {
     manifest {
         attributes["Main-Class"] = "MainKt"
+    }
+}
+
+// Coil 3.6.3 still declares Skiko 0.150.1. Desktop image decoding was checked with 0.156.1.
+compose {
+    dependencyCompatibility {
+        exclude("io.coil-kt.coil3")
     }
 }

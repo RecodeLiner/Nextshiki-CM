@@ -1,35 +1,18 @@
 package com.rcl.nextshiki.di.language
 
-import com.rcl.nextshiki.di.settings.ISettingsRepo
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
 
-class LanguageRepo(private val settings: ISettingsRepo) {
-    val localeVar = MutableStateFlow("")
+class LanguageRepo {
+    private val locale = MutableStateFlow(supportedLanguage(getCurrentLanguage()))
+    val localeVar = locale.asStateFlow()
 
-    init {
-        updateLocale()
+    fun getCurrentCode(): String = locale.value
+
+    fun refreshSystemLanguage(language: String = getCurrentLanguage()) {
+        locale.value = supportedLanguage(language)
     }
 
-    fun getCodeFromSettings(): String? {
-        return settings.getValue("langCode")
-    }
-
-    fun getCurrentCode(): String {
-        return getCodeFromSettings() ?: getCurrentLanguage()
-    }
-
-    fun setCodeToSettings(code: String?) {
-        if (code == null) {
-            settings.removeValue("langCode")
-        } else {
-            settings.addValue("langCode", code)
-        }
-    }
-
-    fun updateLocale() {
-        localeVar.update {
-            getCurrentCode()
-        }
-    }
+    private fun supportedLanguage(language: String): String =
+        if (language.equals("ru", ignoreCase = true)) "ru" else "en"
 }

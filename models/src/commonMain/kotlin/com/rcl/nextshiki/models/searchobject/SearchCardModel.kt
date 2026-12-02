@@ -11,6 +11,7 @@ data class SearchCardModel(
     @SerialName("russian") override val russian: String? = null,
     @SerialName("english") val english: String? = null,
     override val searchType: SearchType,
+    val score: String? = null,
 ) : CommonSearchInterface {
     override val name: String?
         get() = english
