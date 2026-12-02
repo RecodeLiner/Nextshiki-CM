@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nextshiki
+Comment=Browse the Shikimori anime and manga catalogue
+Exec=Nextshiki
+Icon=com.rcl.nextshiki.desktopApp
+Terminal=false
+Categories=Network;
