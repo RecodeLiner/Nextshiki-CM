@@ -137,3 +137,17 @@ REDIRECT_URI_DESK
 SCOPE_DESK
 USER_AGENT_DESK
 ```
+
+### GitHub Releases
+
+Push a version tag starting with `v` and a digit from the commit you want to release:
+
+```sh
+git tag v1.0.0-beta.1
+git push origin v1.0.0-beta.1
+```
+
+After all builds pass, CI uploads the Android release APK, DEB, Flatpak, and
+MSI and publishes a GitHub prerelease with generated notes. The prerelease
+is excluded from the Latest release badge. The Android APK currently uses
+the runner's debug signing key.

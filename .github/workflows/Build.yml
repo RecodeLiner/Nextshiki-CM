@@ -6,6 +6,8 @@ on:
     branches:
       - master
       - rewrite
+    tags:
+      - 'v[0-9]*'
   workflow_dispatch:
 
 permissions:
@@ -82,7 +84,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.4.1
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-disabled: ${{ runner.os == 'Windows' }}
+          cache-read-only: ${{ matrix.name != 'Linux' || github.event_name != 'push' || github.ref_type != 'branch' }}
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4.0.4
@@ -124,3 +127,44 @@ jobs:
           name: Nextshiki.debug.apk
           path: app/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub prerelease
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: 'Nextshiki.{apk,desktop,flatpak,msi}'
+          path: release-assets
+
+      - name: Upload packages and publish prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s failglob
+          packages=(
+            release-assets/Nextshiki.apk/*.apk
+            release-assets/Nextshiki.desktop/*.deb
+            release-assets/Nextshiki.flatpak/*.flatpak
+            release-assets/Nextshiki.msi/*.msi
+          )
+
+          if is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft'); then
+            if [[ "$is_draft" != true ]]; then
+              printf 'Release %s is already published.\n' "$RELEASE_TAG"
+              exit 0
+            fi
+            gh release upload "$RELEASE_TAG" --clobber -- "${packages[@]}"
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes -- "${packages[@]}"
+          fi
+
+          gh release edit "$RELEASE_TAG" --verify-tag --draft=false --prerelease --latest=false
