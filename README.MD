@@ -110,8 +110,9 @@ On Linux with Flatpak installed, run:
 ```
 
 The Gradle task builds the release image, installs the Freedesktop SDK and
-runtime from Flathub if needed, and creates the bundle. GitHub Actions uploads
-it as the `Nextshiki.flatpak` artifact. To install and run it locally:
+runtime from Flathub if needed, and creates the bundle. In GitHub Actions,
+DEB and Flatpak share one release image and are uploaded as separate artifacts.
+To install and run Flatpak locally:
 
 ```sh
 flatpak install --user app/desktop/build/flatpak/Nextshiki.flatpak

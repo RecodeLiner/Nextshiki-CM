@@ -52,15 +52,11 @@ jobs:
           - name: Linux
             runner: ubuntu-latest
             gradle: ./gradlew
-            tasks: :app:graph:jvmTest :data:settings:jvmTest :presentation:jvmTest :app:desktop:packageReleaseDeb
+            tasks: >-
+              :app:graph:jvmTest :data:settings:jvmTest :presentation:jvmTest
+              :app:desktop:packageReleaseDeb :app:desktop:packageFlatpak
             artifact: Nextshiki.desktop
             path: app/desktop/build/compose/binaries/main-release/deb/*.deb
-          - name: Flatpak
-            runner: ubuntu-latest
-            gradle: ./gradlew
-            tasks: :app:desktop:packageFlatpak
-            artifact: Nextshiki.flatpak
-            path: app/desktop/build/flatpak/Nextshiki.flatpak
           - name: Windows
             runner: windows-latest
             gradle: .\gradlew.bat
@@ -93,7 +89,7 @@ jobs:
           packages: ${{ needs.versions.outputs.android-packages }}
 
       - name: Install Flatpak
-        if: matrix.name == 'Flatpak'
+        if: matrix.name == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak
@@ -118,6 +114,14 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.path }}
+          if-no-files-found: error
+
+      - name: Upload Flatpak
+        if: matrix.name == 'Linux'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Nextshiki.flatpak
+          path: app/desktop/build/flatpak/Nextshiki.flatpak
           if-no-files-found: error
 
       - name: Upload debug APK
